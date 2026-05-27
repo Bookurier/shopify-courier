@@ -1,0 +1,2 @@
+-- SQLite does not support altering an existing column default without rebuilding
+-- the table. New Prisma-managed databases use manual_admin from schema.prisma.

@@ -6,7 +6,8 @@ import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  await syncAppUrlMetafield(admin, session.shop);
 
   // eslint-disable-next-line no-undef
   return { apiKey: process.env.SHOPIFY_API_KEY || "" };
@@ -18,8 +19,10 @@ export default function App() {
   return (
     <AppProvider embedded apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/additional">Additional page</s-link>
+        <s-link href="/app">Dashboard</s-link>
+        <s-link href="/app/settings">Settings</s-link>
+        <s-link href="/app/lockers">Lockers</s-link>
+        <s-link href="/app/orders">Orders / AWB</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>
@@ -34,3 +37,70 @@ export function ErrorBoundary() {
 export const headers: HeadersFunction = (headersArgs) => {
   return boundary.headers(headersArgs);
 };
+
+type AdminGraphql = {
+  graphql: (query: string, options?: Record<string, unknown>) => Promise<Response>;
+};
+
+async function syncAppUrlMetafield(admin: AdminGraphql, shop: string) {
+  // eslint-disable-next-line no-undef
+  const appUrl = String(process.env.SHOPIFY_APP_URL || "").trim();
+  if (!appUrl) {
+    return;
+  }
+
+  const shopResponse = await admin.graphql(
+    `#graphql
+    query BookurierShopId {
+      shop {
+        id
+      }
+    }`,
+  );
+  const shopJson = await shopResponse.json();
+  const shopId = shopJson.data?.shop?.id;
+
+  if (!shopId) {
+    return;
+  }
+
+  await admin.graphql(
+    `#graphql
+    mutation BookurierSetAppUrl($metafields: [MetafieldsSetInput!]!) {
+      metafieldsSet(metafields: $metafields) {
+        userErrors {
+          field
+          message
+        }
+      }
+    }`,
+    {
+      variables: {
+        metafields: [
+          {
+            ownerId: shopId,
+            namespace: "bookurier",
+            key: "app_url",
+            type: "single_line_text_field",
+            value: appUrl,
+          },
+          {
+            ownerId: shopId,
+            namespace: "bookurier",
+            key: "shop_domain",
+            type: "single_line_text_field",
+            value: shop,
+          },
+          {
+            ownerId: shopId,
+            namespace: "bookurier",
+            key: "pickup_points_secret",
+            type: "single_line_text_field",
+            // eslint-disable-next-line no-undef
+            value: String(process.env.PICKUP_POINTS_SECRET || ""),
+          },
+        ],
+      },
+    },
+  );
+}

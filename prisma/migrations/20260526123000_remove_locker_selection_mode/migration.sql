@@ -1,0 +1,1 @@
+-- SQLite cannot drop columns without rebuilding the table. The application no longer reads lockerSelectionMode.

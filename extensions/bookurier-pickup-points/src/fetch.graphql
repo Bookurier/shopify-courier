@@ -1,0 +1,20 @@
+query FetchInput {
+  shop {
+    metafield(namespace: "bookurier", key: "app_url") {
+      value
+    }
+    shopDomain: metafield(namespace: "bookurier", key: "shop_domain") {
+      value
+    }
+    pickupPointsSecret: metafield(namespace: "bookurier", key: "pickup_points_secret") {
+      value
+    }
+  }
+  deliveryAddress{
+    countryCode
+    city
+    provinceCode
+    longitude
+    latitude
+  }
+}

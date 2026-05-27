@@ -1,0 +1,176 @@
+import prisma from "../db.server";
+import {
+  BOOKURIER_SERVICES,
+  CHECKOUT_LOCKER_ELIGIBLE,
+  CHECKOUT_LOCKER_NOT_CONFIGURED,
+  SAMEDAY_PACKAGE_TYPES,
+} from "../lib/bookurier.constants";
+
+export type SettingsInput = {
+  bookurierEnabled: boolean;
+  bookurierUsername: string;
+  bookurierPassword: string;
+  bookurierApiKey: string;
+  bookurierPickupPoint: string;
+  bookurierDefaultService: string;
+  samedayEnabled: boolean;
+  samedayEnvironment: string;
+  samedayUsername: string;
+  samedayPassword: string;
+  samedayPickupPoint: string;
+  samedayPackageType: string;
+  checkoutLockerStatus: string;
+  autoAwbEnabled: boolean;
+  autoAwbStatusNames: string;
+  bookurierShippingNames: string;
+  samedayShippingNames: string;
+};
+
+export async function getOrCreateSettings(shop: string) {
+  return prisma.shopSettings.upsert({
+    where: { shop },
+    update: {},
+    create: { shop },
+  });
+}
+
+export async function saveSettings(shop: string, input: SettingsInput) {
+  const current = await getOrCreateSettings(shop);
+  const errors = validateSettings(input, {
+    bookurierPassword: current.bookurierPassword,
+    samedayPassword: current.samedayPassword,
+  });
+
+  if (errors.length > 0) {
+    return { ok: false as const, errors };
+  }
+
+  const settings = await prisma.shopSettings.update({
+    where: { shop },
+    data: {
+      bookurierEnabled: input.bookurierEnabled,
+      bookurierUsername: input.bookurierUsername.trim(),
+      bookurierPassword:
+        input.bookurierPassword.trim() !== ""
+          ? input.bookurierPassword
+          : current.bookurierPassword,
+      bookurierApiKey: input.bookurierApiKey.trim(),
+      bookurierPickupPoint: input.bookurierPickupPoint.trim(),
+      bookurierDefaultService: input.bookurierDefaultService,
+      samedayEnabled: input.samedayEnabled,
+      samedayEnvironment: normalizeSamedayEnvironment(input.samedayEnvironment),
+      samedayUsername: input.samedayUsername.trim(),
+      samedayPassword:
+        input.samedayPassword.trim() !== ""
+          ? input.samedayPassword
+          : current.samedayPassword,
+      samedayPickupPoint: input.samedayPickupPoint.trim(),
+      samedayPackageType: input.samedayPackageType,
+      checkoutLockerStatus: normalizeCheckoutLockerStatus(
+        input.checkoutLockerStatus,
+      ),
+      autoAwbEnabled: input.autoAwbEnabled,
+      autoAwbStatusNames: input.autoAwbStatusNames.trim() || "paid",
+      bookurierShippingNames:
+        input.bookurierShippingNames.trim() || "Bookurier",
+      samedayShippingNames:
+        input.samedayShippingNames.trim() ||
+        "SameDay Locker,Sameday Locker,SameDay,Sameday",
+    },
+  });
+
+  return { ok: true as const, settings };
+}
+
+export function settingsFromForm(formData: FormData): SettingsInput {
+  return {
+    bookurierEnabled: formData.get("bookurierEnabled") === "on",
+    bookurierUsername: stringValue(formData, "bookurierUsername"),
+    bookurierPassword: stringValue(formData, "bookurierPassword"),
+    bookurierApiKey: stringValue(formData, "bookurierApiKey"),
+    bookurierPickupPoint: stringValue(formData, "bookurierPickupPoint"),
+    bookurierDefaultService: stringValue(formData, "bookurierDefaultService") || "9",
+    samedayEnabled: formData.get("samedayEnabled") === "on",
+    samedayEnvironment: stringValue(formData, "samedayEnvironment") || "prod",
+    samedayUsername: stringValue(formData, "samedayUsername"),
+    samedayPassword: stringValue(formData, "samedayPassword"),
+    samedayPickupPoint: stringValue(formData, "samedayPickupPoint"),
+    samedayPackageType: stringValue(formData, "samedayPackageType") || "0",
+    checkoutLockerStatus:
+      stringValue(formData, "checkoutLockerStatus") ||
+      CHECKOUT_LOCKER_NOT_CONFIGURED,
+    autoAwbEnabled: formData.get("autoAwbEnabled") === "on",
+    autoAwbStatusNames: stringValue(formData, "autoAwbStatusNames") || "paid",
+    bookurierShippingNames: stringValue(formData, "bookurierShippingNames"),
+    samedayShippingNames: stringValue(formData, "samedayShippingNames"),
+  };
+}
+
+export function splitConfiguredNames(value: string | null | undefined) {
+  return (value || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function validateSettings(
+  input: SettingsInput,
+  current: { bookurierPassword: string | null; samedayPassword: string | null },
+) {
+  const errors: string[] = [];
+  const serviceIds = BOOKURIER_SERVICES.map((service) => service.id);
+  const packageTypeIds = SAMEDAY_PACKAGE_TYPES.map((type) => type.id);
+
+  if (input.bookurierEnabled) {
+    if (input.bookurierUsername.trim() === "") {
+      errors.push("Bookurier API username is required.");
+    }
+
+    if (input.bookurierPassword.trim() === "" && !current.bookurierPassword) {
+      errors.push("Bookurier API password is required.");
+    }
+
+    if (Number(input.bookurierPickupPoint) <= 0) {
+      errors.push("Bookurier default pickup point must be a positive number.");
+    }
+
+    if (!serviceIds.includes(input.bookurierDefaultService as (typeof serviceIds)[number])) {
+      errors.push("Bookurier default service is invalid.");
+    }
+  }
+
+  if (input.samedayEnabled) {
+    if (normalizeCheckoutLockerStatus(input.checkoutLockerStatus) !== CHECKOUT_LOCKER_ELIGIBLE) {
+      errors.push("SameDay Locker requires checkout pickup points on an eligible development store or Shopify Plus store.");
+    }
+
+    if (input.samedayUsername.trim() === "") {
+      errors.push("SameDay API username is required when SameDay is enabled.");
+    }
+
+    if (input.samedayPassword.trim() === "" && !current.samedayPassword) {
+      errors.push("SameDay API password is required.");
+    }
+  }
+
+  if (!packageTypeIds.includes(input.samedayPackageType as (typeof packageTypeIds)[number])) {
+    errors.push("SameDay package type is invalid.");
+  }
+
+
+  return errors;
+}
+
+function normalizeSamedayEnvironment(environment: string) {
+  return environment.toLowerCase() === "demo" ? "demo" : "prod";
+}
+
+function normalizeCheckoutLockerStatus(status: string) {
+  return status === CHECKOUT_LOCKER_ELIGIBLE
+    ? CHECKOUT_LOCKER_ELIGIBLE
+    : CHECKOUT_LOCKER_NOT_CONFIGURED;
+}
+
+function stringValue(formData: FormData, key: string) {
+  return String(formData.get(key) || "").trim();
+}

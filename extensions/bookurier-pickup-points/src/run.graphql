@@ -1,0 +1,14 @@
+query RunInput {
+  deliveryAddress {
+    countryCode
+    city
+    provinceCode
+    zip
+    latitude
+    longitude
+  }
+  fetchResult {
+    status
+    body
+  }
+}

@@ -1,0 +1,1 @@
+-- SQLite cannot drop columns without rebuilding the table. The application no longer reads cartLockerWidgetEnabled, so the legacy column is intentionally left in existing local databases.

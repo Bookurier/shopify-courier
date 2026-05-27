@@ -14,21 +14,169 @@ datasource db {
 }
 
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
+}
+
+model ShopSettings {
+  id                      String    @id @default(cuid())
+  shop                    String    @unique
+  bookurierEnabled        Boolean   @default(true)
+  bookurierUsername       String?
+  bookurierPassword       String?
+  bookurierApiKey         String?
+  bookurierPickupPoint    String?
+  bookurierDefaultService String    @default("9")
+  samedayEnabled          Boolean   @default(false)
+  samedayEnvironment      String    @default("prod")
+  samedayUsername         String?
+  samedayPassword         String?
+  samedayPickupPoint      String?
+  samedayPackageType      String    @default("0")
+  samedayServicesCache    String    @default("{}")
+  checkoutLockerStatus    String    @default("not_configured")
+  autoAwbEnabled          Boolean   @default(true)
+  autoAwbStatusNames      String    @default("paid")
+  bookurierShippingNames  String    @default("Bookurier")
+  samedayShippingNames    String    @default("SameDay Locker,Sameday Locker,SameDay,Sameday")
+  lastPickupSyncAt        DateTime?
+  lastPickupSyncCount     Int       @default(0)
+  lastPickupSyncError     String?
+  lastLockerSyncAt        DateTime?
+  lastLockerSyncCount     Int       @default(0)
+  lastLockerSyncError     String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  pickupPoints SamedayPickupPoint[]
+  lockers      SamedayLocker[]
+  selections   SamedayLockerSelection[]
+  awbs         CourierAwb[]
+}
+
+model SamedayPickupPoint {
+  id            String   @id @default(cuid())
+  shop          String
+  pickupPointId String
+  name          String
+  county        String?
+  city          String?
+  address       String?
+  isActive      Boolean  @default(true)
+  rawPayload    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  settings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@unique([shop, pickupPointId])
+  @@index([shop, city])
+  @@index([shop, isActive])
+}
+
+model SamedayLocker {
+  id          String   @id @default(cuid())
+  shop        String
+  lockerId    String
+  name        String
+  county      String?
+  city        String?
+  address     String?
+  postalCode  String?
+  latitude    Float?
+  longitude   Float?
+  boxesCount  Int      @default(0)
+  countryCode String?
+  isActive    Boolean  @default(true)
+  rawPayload  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  settings   ShopSettings             @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  selections SamedayLockerSelection[]
+
+  @@unique([shop, lockerId])
+  @@index([shop, city])
+  @@index([shop, county])
+  @@index([shop, isActive])
+}
+
+model SamedayLockerSelection {
+  id            String   @id @default(cuid())
+  shop          String
+  cartToken     String?
+  checkoutToken String?
+  orderId       String?
+  orderName     String?
+  lockerId      String
+  courier       String   @default("sameday_locker")
+  source        String   @default("checkout_pickup_point")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  settings ShopSettings  @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  locker   SamedayLocker @relation(fields: [shop, lockerId], references: [shop, lockerId], onDelete: Restrict)
+
+  @@index([shop, cartToken])
+  @@index([shop, checkoutToken])
+  @@index([shop, orderId])
+}
+
+model CourierAwb {
+  id                   String    @id @default(cuid())
+  shop                 String
+  orderId              String
+  orderName            String?
+  courier              String
+  awbCode              String?
+  lockerId             String?
+  status               String    @default("pending")
+  panelStatus          String    @default("pending")
+  panelStatusCheckedAt DateTime?
+  errorMessage         String?
+  orderPayload         String?
+  requestPayload       String?
+  responsePayload      String?
+  labelUrl             String?
+  labelDownloadedAt    DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  settings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@unique([shop, orderId])
+  @@index([shop, courier])
+  @@index([shop, status])
+  @@index([shop, panelStatus])
+}
+
+model WebhookReceipt {
+  id           String   @id @default(cuid())
+  shop         String
+  topic        String
+  webhookId    String?
+  resourceId   String?
+  payloadHash  String?
+  status       String   @default("processed")
+  errorMessage String?
+  processedAt  DateTime @default(now())
+
+  @@unique([shop, topic, webhookId])
+  @@index([shop, topic])
+  @@index([shop, resourceId])
 }

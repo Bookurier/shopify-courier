@@ -1,0 +1,2 @@
+-- SQLite does not support altering an existing column default without rebuilding
+-- the table. New Prisma-managed databases use checkout_pickup_point from schema.prisma.
