@@ -26,6 +26,8 @@ export type SettingsInput = {
   samedayShippingNames: string;
 };
 
+const DEFAULT_SAMEDAY_SHIPPING_NAMES = "SameDay Locker,Sameday Locker,SameDay,Sameday";
+
 export async function getOrCreateSettings(shop: string) {
   return prisma.shopSettings.upsert({
     where: { shop },
@@ -74,8 +76,7 @@ export async function saveSettings(shop: string, input: SettingsInput) {
       bookurierShippingNames:
         input.bookurierShippingNames.trim() || "Bookurier",
       samedayShippingNames:
-        input.samedayShippingNames.trim() ||
-        "SameDay Locker,Sameday Locker,SameDay,Sameday",
+        input.samedayShippingNames.trim() || DEFAULT_SAMEDAY_SHIPPING_NAMES,
     },
   });
 
@@ -141,7 +142,7 @@ function validateSettings(
 
   if (input.samedayEnabled) {
     if (normalizeCheckoutLockerStatus(input.checkoutLockerStatus) !== CHECKOUT_LOCKER_ELIGIBLE) {
-      errors.push("SameDay Locker requires checkout pickup points on an eligible development store or Shopify Plus store.");
+      errors.push("SameDay Locker requires checkout UI extension access on an eligible store or Shopify Plus store.");
     }
 
     if (input.samedayUsername.trim() === "") {

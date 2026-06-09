@@ -76,31 +76,38 @@ async function syncAppUrlMetafield(admin: AdminGraphql, shop: string) {
     }`,
     {
       variables: {
-        metafields: [
-          {
-            ownerId: shopId,
-            namespace: "bookurier",
-            key: "app_url",
-            type: "single_line_text_field",
-            value: appUrl,
-          },
-          {
-            ownerId: shopId,
-            namespace: "bookurier",
-            key: "shop_domain",
-            type: "single_line_text_field",
-            value: shop,
-          },
-          {
-            ownerId: shopId,
-            namespace: "bookurier",
-            key: "pickup_points_secret",
-            type: "single_line_text_field",
-            // eslint-disable-next-line no-undef
-            value: String(process.env.PICKUP_POINTS_SECRET || ""),
-          },
-        ],
+        metafields: buildBookurierShopMetafields(shopId, shop, appUrl),
       },
     },
   );
+}
+
+function buildBookurierShopMetafields(shopId: string, shop: string, appUrl: string) {
+  const metafields = [
+    {
+      ownerId: shopId,
+      key: "app_url",
+      type: "single_line_text_field",
+      value: appUrl,
+    },
+    {
+      ownerId: shopId,
+      key: "shop_domain",
+      type: "single_line_text_field",
+      value: shop,
+    },
+  ];
+  // eslint-disable-next-line no-undef
+  const pickupPointsSecret = String(process.env.PICKUP_POINTS_SECRET || "").trim();
+
+  if (pickupPointsSecret) {
+    metafields.push({
+      ownerId: shopId,
+      key: "pickup_points_secret",
+      type: "single_line_text_field",
+      value: pickupPointsSecret,
+    });
+  }
+
+  return metafields;
 }

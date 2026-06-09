@@ -67,7 +67,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       boxesCount: locker.boxesCount,
       score: scoreLocker(locker, { city, provinceCode, latitude, longitude }),
     }))
-    .filter((locker) => locker.score > 0)
+    .filter((locker) => locker.score > 0 && Number(locker.boxesCount || 0) > 0)
     .sort((left, right) => right.score - left.score)
     .slice(0, 20)
     .map((locker) => ({

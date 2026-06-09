@@ -3,15 +3,22 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, session, topic } = await authenticate.webhook(request);
+  const { shop } = await authenticate.webhook(request);
 
-  console.log(`Received ${topic} webhook for ${shop}`);
-
-  // Webhook requests can trigger multiple times and after an app has already been uninstalled.
-  // If this webhook already ran, the session may have been deleted previously.
-  if (session) {
+  if (process.env.PRESERVE_SHOP_DATA_ON_UNINSTALL === "true") {
     await db.session.deleteMany({ where: { shop } });
+    return new Response();
   }
+
+  await db.$transaction([
+    db.samedayLockerSelection.deleteMany({ where: { shop } }),
+    db.courierAwb.deleteMany({ where: { shop } }),
+    db.samedayPickupPoint.deleteMany({ where: { shop } }),
+    db.samedayLocker.deleteMany({ where: { shop } }),
+    db.webhookReceipt.deleteMany({ where: { shop } }),
+    db.shopSettings.deleteMany({ where: { shop } }),
+    db.session.deleteMany({ where: { shop } }),
+  ]);
 
   return new Response();
 };

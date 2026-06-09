@@ -269,28 +269,28 @@ export default function Settings() {
             </div>
           </s-section>
 
-          <s-section heading="Checkout pickup points">
+          <s-section heading="Checkout locker selector">
             <div style={formGridStyle}>
               <label style={fieldStyle}>
-                <span>Checkout locker eligibility</span>
+                <span>Checkout locker selector</span>
                 <select
                   name="checkoutLockerStatus"
                   defaultValue={settings.checkoutLockerStatus}
                   style={inputStyle}
                 >
                   <option value={CHECKOUT_LOCKER_NOT_CONFIGURED}>
-                    Standard Shopify / unavailable
+Unavailable on this store
                   </option>
                   <option value={CHECKOUT_LOCKER_ELIGIBLE}>
-                    Eligible dev store or Shopify Plus
+Eligible checkout / Shopify Plus
                   </option>
                 </select>
               </label>
               <StatusBox
-                title="SameDay Locker availability"
+                title="SameDay Locker checkout"
                 primary={
                   settings.checkoutLockerStatus === CHECKOUT_LOCKER_ELIGIBLE
-                    ? "Available through Shopify checkout pickup points."
+                    ? "Available through the checkout UI extension."
                     : "Unavailable for this store."
                 }
               />
@@ -319,10 +319,9 @@ export default function Settings() {
                   defaultValue={settings.bookurierShippingNames}
                 />
                 <Field
-                  label="SameDay shipping method names"
+                  label="SameDay Locker shipping method names"
                   name="samedayShippingNames"
                   defaultValue={settings.samedayShippingNames}
-                  wide
                 />
               </div>
             </div>

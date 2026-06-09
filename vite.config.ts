@@ -37,7 +37,7 @@ if (host === "localhost") {
 
 export default defineConfig({
   server: {
-    allowedHosts: [host],
+    allowedHosts: [host, ".trycloudflare.com", ".ngrok.app", ".ngrok-free.app"],
     cors: {
       preflightContinue: true,
     },

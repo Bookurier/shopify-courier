@@ -1,0 +1,15 @@
+{
+  "name": "bookurier-locker-selector",
+  "version": "0.0.1",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "shopify": "npm exec -- shopify"
+  },
+  "dependencies": {
+    "@shopify/ui-extensions": "2025.7.4",
+    "@shopify/ui-extensions-react": "2025.7.4",
+    "react": "^18.3.1",
+    "react-reconciler": "0.29.2"
+  }
+}
