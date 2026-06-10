@@ -68,6 +68,25 @@ PICKUP_POINTS_SECRET=
 
 `PICKUP_POINTS_SECRET` is optional but recommended. When set, the checkout extension includes it when requesting SameDay lockers and the backend rejects unsigned locker requests.
 
+## Protected Customer Data Access
+
+The courier app reads Shopify orders and writes fulfillment tracking. Shopify treats order, shipping and customer fields as protected customer data. Configure this before testing or deploying order automation.
+
+In the Shopify Partner Dashboard for the client-owned app:
+
+1. Open `API access requests`.
+2. Open `Protected customer data access`.
+3. Select reasons such as `Store management` and `App functionality`.
+4. Select the protected fields required for AWB generation and tracking write-back: `Name`, `Email`, `Phone` and `Address`.
+5. Save the request. Development stores can use the selected data after saving; public App Store distribution requires Shopify review.
+6. Reinstall or reauthorize the app after changing scopes or protected customer data access.
+
+Without this step, order sync or AWB actions can fail with errors like:
+
+```text
+Shopify denied order access. Reauthorize the app after confirming read_orders/write_orders scopes and Protected Customer Data.
+```
+
 ## Build
 
 ```bash
@@ -107,7 +126,7 @@ https://your-production-domain.example/auth/callback
    - `orders/paid`
    - `orders/updated`
    - privacy compliance webhooks
-6. Submit Protected Customer Data details before production order automation is used broadly.
+6. Confirm Protected Customer Data access is configured for order and customer fields. Development stores need the data use saved in the Partner Dashboard; public distribution also needs Shopify review before production order automation is used broadly.
 
 ## Publish Shopify Extensions
 

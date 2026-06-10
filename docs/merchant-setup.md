@@ -131,4 +131,5 @@ SameDay AWB generation requires a selected locker. If an order uses SameDay Lock
 - No SameDay dropdown: confirm Shopify Plus / checkout extension access, extension activation, Romania delivery address, SameDay enabled, lockers synced and app URL configured.
 - No lockers in dropdown: run SameDay locker sync and confirm the delivery address is in Romania.
 - AWB not generated: check `Orders / AWB` for the error message and confirm the shipping method mapping.
+- Order sync or AWB action says Shopify denied order access: confirm `read_orders`/`write_orders` scopes, Protected Customer Data access for `Name`, `Email`, `Phone` and `Address`, then reauthorize the app.
 - Tracking not written back: confirm fulfillment scopes are approved and the order has an open fulfillment order.
