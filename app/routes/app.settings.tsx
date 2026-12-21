@@ -46,10 +46,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     samedayPassword,
     dpdPassword,
     fanPassword,
+    glsPassword,
     ...publicSettings
   } = settings;
   return {
     settings: publicSettings,
+    hasGlsPassword: Boolean(glsPassword),
     hasFanPassword: Boolean(fanPassword),
     hasDpdPassword: Boolean(dpdPassword),
     hasBookurierPassword: Boolean(bookurierPassword),
@@ -135,6 +137,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Settings() {
   const {
     settings,
+    hasGlsPassword,
     hasFanPassword,
     hasDpdPassword,
     hasBookurierPassword,
@@ -377,6 +380,75 @@ export default function Settings() {
                   label="Parcel height (cm)"
                   name="fanHeight"
                   defaultValue={settings.fanHeight}
+                />
+              </div>
+            </div>
+          </s-section>
+          <s-section heading="GLS">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="glsPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="glsEnabled"
+                  defaultChecked={settings.glsEnabled}
+                />
+                Enable GLS
+              </label>
+              <div style={formGridStyle}>
+                <label style={fieldStyle}>
+                  Environment
+                  <select
+                    name="glsEnvironment"
+                    defaultValue={settings.glsEnvironment}
+                    style={inputStyle}
+                  >
+                    <option value="prod">Production</option>
+                    <option value="demo">Demo</option>
+                  </select>
+                </label>
+                <Field
+                  label="API username"
+                  name="glsUsername"
+                  defaultValue={settings.glsUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="glsPassword"
+                  type="password"
+                  placeholder={
+                    hasGlsPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
+                <Field
+                  label="Client number"
+                  name="glsClientNumber"
+                  defaultValue={settings.glsClientNumber}
+                />
+                <Field
+                  label="Pickup name"
+                  name="glsPickupName"
+                  defaultValue={settings.glsPickupName}
+                />
+                <Field
+                  label="Pickup street"
+                  name="glsPickupStreet"
+                  defaultValue={settings.glsPickupStreet}
+                />
+                <Field
+                  label="Pickup locality"
+                  name="glsPickupCity"
+                  defaultValue={settings.glsPickupCity}
+                />
+                <Field
+                  label="Pickup postcode"
+                  name="glsPickupPostcode"
+                  defaultValue={settings.glsPickupPostcode}
+                />
+                <Field
+                  label="Pickup phone"
+                  name="glsPickupPhone"
+                  defaultValue={settings.glsPickupPhone}
                 />
               </div>
             </div>

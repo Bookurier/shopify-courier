@@ -4,6 +4,7 @@ export const ADDRESS_COURIERS: Record<string, string> = {
   sameday: "Sameday",
   dpd: "DPD",
   fan: "FAN Courier",
+  gls: "GLS",
 };
 
 // Romanian ISO 3166-2 subdivisions, using Shopify's country-scoped province codes.

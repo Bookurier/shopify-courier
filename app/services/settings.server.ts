@@ -1,3 +1,4 @@
+import { validateGlsPickup } from "./couriers/gls/request";
 import { fanDimensions } from "./couriers/fan/request";
 import { validateRouting } from "../lib/courier-routing";
 import prisma from "../db.server";
@@ -9,6 +10,17 @@ import {
 } from "../lib/bookurier.constants";
 
 export type SettingsInput = {
+  glsEnabled?: boolean;
+  glsUsername?: string;
+  glsPassword?: string;
+  glsEnvironment?: string;
+  glsClientNumber?: string;
+  glsPickupName?: string;
+  glsPickupStreet?: string;
+  glsPickupCity?: string;
+  glsPickupPostcode?: string;
+  glsPickupPhone?: string;
+
   fanEnabled?: boolean;
   fanUsername?: string;
   fanPassword?: string;
@@ -53,6 +65,21 @@ export async function getOrCreateSettings(shop: string) {
 
 export async function saveSettings(shop: string, input: SettingsInput) {
   const current = await getOrCreateSettings(shop);
+  const gls = {
+    glsEnabled: input.glsEnabled ?? current.glsEnabled,
+    glsUsername: input.glsUsername?.trim() ?? current.glsUsername,
+    glsPassword: input.glsPassword?.trim()
+      ? input.glsPassword
+      : current.glsPassword,
+    glsEnvironment: input.glsEnvironment?.trim() ?? current.glsEnvironment,
+    glsClientNumber: input.glsClientNumber?.trim() ?? current.glsClientNumber,
+    glsPickupName: input.glsPickupName?.trim() ?? current.glsPickupName,
+    glsPickupStreet: input.glsPickupStreet?.trim() ?? current.glsPickupStreet,
+    glsPickupCity: input.glsPickupCity?.trim() ?? current.glsPickupCity,
+    glsPickupPostcode:
+      input.glsPickupPostcode?.trim() ?? current.glsPickupPostcode,
+    glsPickupPhone: input.glsPickupPhone?.trim() ?? current.glsPickupPhone,
+  };
   const fan = {
     fanEnabled: input.fanEnabled ?? current.fanEnabled,
     fanUsername: input.fanUsername?.trim() ?? current.fanUsername,
@@ -101,6 +128,19 @@ export async function saveSettings(shop: string, input: SettingsInput) {
       );
     }
   }
+  if (!["prod", "demo"].includes(gls.glsEnvironment))
+    errors.push("Invalid GLS environment.");
+  if (gls.glsEnabled) {
+    if (!gls.glsUsername || !gls.glsPassword)
+      errors.push("GLS API username and password are required.");
+    try {
+      validateGlsPickup(gls);
+    } catch (error) {
+      errors.push(
+        error instanceof Error ? error.message : "Invalid GLS pickup settings.",
+      );
+    }
+  }
   if (errors.length > 0) {
     return { ok: false as const, errors };
   }
@@ -108,6 +148,7 @@ export async function saveSettings(shop: string, input: SettingsInput) {
   const settings = await prisma.shopSettings.update({
     where: { shop },
     data: {
+      ...gls,
       ...fan,
       dpdEnabled,
       dpdUsername,
@@ -149,6 +190,37 @@ export async function saveSettings(shop: string, input: SettingsInput) {
 
 export function settingsFromForm(formData: FormData): SettingsInput {
   return {
+    glsEnabled: formData.has("glsPresent")
+      ? formData.get("glsEnabled") === "on"
+      : undefined,
+    glsUsername: formData.has("glsPresent")
+      ? stringValue(formData, "glsUsername")
+      : undefined,
+    glsPassword: formData.has("glsPresent")
+      ? stringValue(formData, "glsPassword")
+      : undefined,
+    glsEnvironment: formData.has("glsPresent")
+      ? stringValue(formData, "glsEnvironment")
+      : undefined,
+    glsClientNumber: formData.has("glsPresent")
+      ? stringValue(formData, "glsClientNumber")
+      : undefined,
+    glsPickupName: formData.has("glsPresent")
+      ? stringValue(formData, "glsPickupName")
+      : undefined,
+    glsPickupStreet: formData.has("glsPresent")
+      ? stringValue(formData, "glsPickupStreet")
+      : undefined,
+    glsPickupCity: formData.has("glsPresent")
+      ? stringValue(formData, "glsPickupCity")
+      : undefined,
+    glsPickupPostcode: formData.has("glsPresent")
+      ? stringValue(formData, "glsPickupPostcode")
+      : undefined,
+    glsPickupPhone: formData.has("glsPresent")
+      ? stringValue(formData, "glsPickupPhone")
+      : undefined,
+
     fanEnabled: formData.has("fanPresent")
       ? formData.get("fanEnabled") === "on"
       : undefined,

@@ -1,0 +1,10 @@
+ALTER TABLE "ShopSettings" ADD COLUMN "glsEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "ShopSettings" ADD COLUMN "glsUsername" TEXT;
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPassword" TEXT;
+ALTER TABLE "ShopSettings" ADD COLUMN "glsEnvironment" TEXT NOT NULL DEFAULT 'prod';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsClientNumber" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPickupName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPickupStreet" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPickupCity" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPickupPostcode" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "glsPickupPhone" TEXT NOT NULL DEFAULT '';

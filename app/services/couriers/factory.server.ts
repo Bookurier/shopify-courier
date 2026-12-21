@@ -1,3 +1,4 @@
+import { GlsProvider } from "./gls.server";
 import { FanProvider } from "./fan.server";
 import { DpdProvider } from "./dpd.server";
 import { SamedayProvider } from "./sameday.server";
@@ -12,6 +13,7 @@ import type { CourierProvider } from "./types";
 
 type ProviderFactory = (settings: ShopSettings) => CourierProvider;
 const providers = new Map<string, ProviderFactory>([
+  ["gls", (settings) => new GlsProvider(settings)],
   ["fan", (settings) => new FanProvider(settings)],
   ["dpd", (settings) => new DpdProvider(settings)],
   ["sameday", (settings) => new SamedayProvider(settings)],

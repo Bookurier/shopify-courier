@@ -34,6 +34,17 @@ model Session {
 }
 
 model ShopSettings {
+  glsEnabled Boolean @default(false)
+  glsUsername String?
+  glsPassword String?
+  glsEnvironment String @default("prod")
+  glsClientNumber String @default("")
+  glsPickupName String @default("")
+  glsPickupStreet String @default("")
+  glsPickupCity String @default("")
+  glsPickupPostcode String @default("")
+  glsPickupPhone String @default("")
+
   fanEnabled Boolean @default(false)
   fanUsername String?
   fanPassword String?
