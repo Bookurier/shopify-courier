@@ -41,9 +41,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     where: { shop: session.shop, isActive: true },
   });
 
-  const { bookurierPassword, samedayPassword, ...publicSettings } = settings;
+  const { bookurierPassword, samedayPassword, dpdPassword, ...publicSettings } =
+    settings;
   return {
     settings: publicSettings,
+    hasDpdPassword: Boolean(dpdPassword),
     hasBookurierPassword: Boolean(bookurierPassword),
     hasSamedayPassword: Boolean(samedayPassword),
     pickupPoints,
@@ -127,6 +129,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Settings() {
   const {
     settings,
+    hasDpdPassword,
     hasBookurierPassword,
     hasSamedayPassword,
     pickupPoints,
@@ -290,6 +293,35 @@ export default function Settings() {
                     ))}
                   </select>
                 </label>
+              </div>
+            </div>
+          </s-section>
+
+          <s-section heading="DPD">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="dpdPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="dpdEnabled"
+                  defaultChecked={settings.dpdEnabled}
+                />
+                Enable DPD
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API username"
+                  name="dpdUsername"
+                  defaultValue={settings.dpdUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="dpdPassword"
+                  type="password"
+                  placeholder={
+                    hasDpdPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
               </div>
             </div>
           </s-section>

@@ -8,6 +8,9 @@ import {
 } from "../lib/bookurier.constants";
 
 export type SettingsInput = {
+  dpdEnabled?: boolean;
+  dpdUsername?: string;
+  dpdPassword?: string;
   bookurierEnabled: boolean;
   bookurierUsername: string;
   bookurierPassword: string;
@@ -41,6 +44,11 @@ export async function getOrCreateSettings(shop: string) {
 
 export async function saveSettings(shop: string, input: SettingsInput) {
   const current = await getOrCreateSettings(shop);
+  const dpdEnabled = input.dpdEnabled ?? current.dpdEnabled;
+  const dpdUsername = input.dpdUsername?.trim() ?? current.dpdUsername;
+  const dpdPassword = input.dpdPassword?.trim()
+    ? input.dpdPassword
+    : current.dpdPassword;
   const errors = validateSettings(
     {
       ...input,
@@ -53,6 +61,8 @@ export async function saveSettings(shop: string, input: SettingsInput) {
     },
   );
 
+  if (dpdEnabled && (!dpdUsername || !dpdPassword))
+    errors.push("DPD API username and password are required.");
   if (errors.length > 0) {
     return { ok: false as const, errors };
   }
@@ -60,6 +70,9 @@ export async function saveSettings(shop: string, input: SettingsInput) {
   const settings = await prisma.shopSettings.update({
     where: { shop },
     data: {
+      dpdEnabled,
+      dpdUsername,
+      dpdPassword,
       bookurierEnabled: input.bookurierEnabled,
       bookurierUsername: input.bookurierUsername.trim(),
       bookurierPassword:
@@ -97,6 +110,15 @@ export async function saveSettings(shop: string, input: SettingsInput) {
 
 export function settingsFromForm(formData: FormData): SettingsInput {
   return {
+    dpdEnabled: formData.has("dpdPresent")
+      ? formData.get("dpdEnabled") === "on"
+      : undefined,
+    dpdUsername: formData.has("dpdPresent")
+      ? stringValue(formData, "dpdUsername")
+      : undefined,
+    dpdPassword: formData.has("dpdPresent")
+      ? stringValue(formData, "dpdPassword")
+      : undefined,
     bookurierEnabled: formData.get("bookurierEnabled") === "on",
     bookurierUsername: stringValue(formData, "bookurierUsername"),
     bookurierPassword: stringValue(formData, "bookurierPassword"),

@@ -35,6 +35,7 @@ type MoneySet = {
 };
 
 export type ShopifyAddress = {
+  company?: string;
   first_name?: string;
   last_name?: string;
   name?: string;

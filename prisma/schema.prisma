@@ -34,6 +34,9 @@ model Session {
 }
 
 model ShopSettings {
+  dpdEnabled Boolean @default(false)
+  dpdUsername String?
+  dpdPassword String?
   samedayAddressEnabled Boolean @default(false)
   defaultCouriers String @default("[\"bookurier\"]")
   courierRules String @default("[]")
