@@ -1,10 +1,18 @@
+import { CourierRules } from "../components/CourierRules";
+import { readRouting } from "../lib/courier-routing";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { useEffect, useRef, type CSSProperties } from "react";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import {
+  Form,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+} from "react-router";
 import { authenticate } from "../shopify.server";
 import {
   getOrCreateSettings,
   saveSettings,
+  saveCourierRouting,
   settingsFromForm,
 } from "../services/settings.server";
 import {
@@ -33,13 +41,39 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     where: { shop: session.shop, isActive: true },
   });
 
-  return { settings, pickupPoints, activeLockerCount };
+  const { bookurierPassword, samedayPassword, ...publicSettings } = settings;
+  return {
+    settings: publicSettings,
+    hasBookurierPassword: Boolean(bookurierPassword),
+    hasSamedayPassword: Boolean(samedayPassword),
+    pickupPoints,
+    activeLockerCount,
+  };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const formData = await request.formData();
   const intent = String(formData.get("intent") || "save");
+
+  if (intent === "saveRules") {
+    try {
+      await saveCourierRouting(
+        session.shop,
+        JSON.parse(String(formData.get("routing") || "null")),
+      );
+      return { ok: true, message: "Courier rules saved." };
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [
+          error instanceof Error
+            ? error.message
+            : "Unable to save courier rules.",
+        ],
+      };
+    }
+  }
 
   if (intent === "syncPickupPoints") {
     try {
@@ -73,7 +107,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return {
         ok: false,
         errors: [
-          error instanceof Error ? error.message : "SameDay locker sync failed.",
+          error instanceof Error
+            ? error.message
+            : "SameDay locker sync failed.",
         ],
       };
     }
@@ -89,8 +125,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Settings() {
-  const { settings, pickupPoints, activeLockerCount } =
-    useLoaderData<typeof loader>();
+  const {
+    settings,
+    hasBookurierPassword,
+    hasSamedayPassword,
+    pickupPoints,
+    activeLockerCount,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const isSaving = navigation.state === "submitting";
@@ -106,6 +147,7 @@ export default function Settings() {
 
   return (
     <s-page heading="Courier settings">
+      <CourierRules initial={readRouting(settings)} />
       <Form method="post">
         <div style={pageContentStyle}>
           <s-section heading="Bookurier">
@@ -129,7 +171,9 @@ export default function Settings() {
                   name="bookurierPassword"
                   type="password"
                   placeholder={
-                    settings.bookurierPassword ? "Leave blank to keep current password" : ""
+                    hasBookurierPassword
+                      ? "Leave blank to keep current password"
+                      : ""
                   }
                 />
                 <Field
@@ -192,7 +236,9 @@ export default function Settings() {
                   name="samedayPassword"
                   type="password"
                   placeholder={
-                    settings.samedayPassword ? "Leave blank to keep current password" : ""
+                    hasSamedayPassword
+                      ? "Leave blank to keep current password"
+                      : ""
                   }
                 />
                 <label style={fieldStyle}>
@@ -205,7 +251,10 @@ export default function Settings() {
                     >
                       <option value="">Select pickup point</option>
                       {pickupPoints.map((pickupPoint) => (
-                        <option key={pickupPoint.id} value={pickupPoint.pickupPointId}>
+                        <option
+                          key={pickupPoint.id}
+                          value={pickupPoint.pickupPointId}
+                        >
                           {formatPickupPointOption(pickupPoint)}
                         </option>
                       ))}
@@ -271,10 +320,10 @@ export default function Settings() {
                   style={inputStyle}
                 >
                   <option value={CHECKOUT_LOCKER_NOT_CONFIGURED}>
-Unavailable on this store
+                    Unavailable on this store
                   </option>
                   <option value={CHECKOUT_LOCKER_ELIGIBLE}>
-Eligible checkout / Shopify Plus
+                    Eligible checkout / Shopify Plus
                   </option>
                 </select>
               </label>
@@ -306,7 +355,7 @@ Eligible checkout / Shopify Plus
                   defaultValue={settings.autoAwbStatusNames}
                 />
                 <Field
-                  label="Bookurier shipping method names"
+                  label="Address delivery shipping method names"
                   name="bookurierShippingNames"
                   defaultValue={settings.bookurierShippingNames}
                 />
@@ -344,7 +393,12 @@ Eligible checkout / Shopify Plus
           )}
 
           <div style={buttonRowStyle}>
-            <button type="submit" name="intent" value="save" style={buttonStyle}>
+            <button
+              type="submit"
+              name="intent"
+              value="save"
+              style={buttonStyle}
+            >
               {isSaving ? "Saving..." : "Save settings"}
             </button>
             <button

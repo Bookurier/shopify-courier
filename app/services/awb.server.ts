@@ -1,3 +1,4 @@
+import { readRouting, resolveCourierPlan } from "../lib/courier-routing";
 import prisma from "../db.server";
 import { PANEL_STATUS_GENERATED } from "../lib/bookurier.constants";
 import type { ShopifyOrderPayload } from "./payload-builders.server";
@@ -44,7 +45,12 @@ export async function generateAwbForRecord(input: {
     const settings = await prisma.shopSettings.findUniqueOrThrow({
       where: { shop },
     });
-    const provider = createCourierProvider(awb.courier, settings);
+    const plan =
+      awb.courier === "sameday_locker"
+        ? [awb.courier]
+        : resolveCourierPlan(readRouting(settings), order.shipping_address);
+    const courier = plan[0];
+    const provider = createCourierProvider(courier, settings);
     const attempts = await provider.prepare(order, awb.lockerId);
     // Only the first service is used until a documented refusal classifier can prove absence.
     const attempt = attempts[Symbol.iterator]().next().value;
@@ -52,9 +58,10 @@ export async function generateAwbForRecord(input: {
     attemptId = await startAttempt(
       shop,
       orderId,
-      awb.courier,
+      courier,
       attempt.requestPayload,
       input.trigger,
+      plan,
     );
     const result: CreatedAwb = await attempt.create();
     if (!result.awbCode)

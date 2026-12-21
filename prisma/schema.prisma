@@ -34,6 +34,8 @@ model Session {
 }
 
 model ShopSettings {
+  defaultCouriers String @default("[\"bookurier\"]")
+  courierRules String @default("[]")
   id                      String    @id @default(cuid())
   shop                    String    @unique
   bookurierEnabled        Boolean   @default(true)
@@ -138,6 +140,7 @@ model SamedayLockerSelection {
 }
 
 model CourierAwb {
+  courierPlan String?
   creationState        String    @default("idle")
   attempts             CourierAwbAttempt[]
   id                   String    @id @default(cuid())

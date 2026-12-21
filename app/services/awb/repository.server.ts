@@ -60,12 +60,15 @@ export function startAttempt(
   courier: string,
   payload: Record<string, unknown>,
   trigger: string,
+  courierPlan: string[] = [courier],
 ) {
   return prisma.$transaction(async (tx) => {
     const claimed = await tx.courierAwb.updateMany({
       where: { shop, orderId, creationState: "preparing", awbCode: null },
       data: {
         creationState: "in_progress",
+        courier,
+        courierPlan: JSON.stringify(courierPlan),
         panelStatus: PANEL_STATUS_PENDING,
         errorMessage: null,
         requestPayload: JSON.stringify({ trigger, create: payload }),

@@ -1,3 +1,4 @@
+import { validateRouting } from "../lib/courier-routing";
 import prisma from "../db.server";
 import {
   BOOKURIER_SERVICES,
@@ -26,7 +27,8 @@ export type SettingsInput = {
   samedayShippingNames: string;
 };
 
-const DEFAULT_SAMEDAY_SHIPPING_NAMES = "SameDay Locker,Sameday Locker,SameDay,Sameday";
+const DEFAULT_SAMEDAY_SHIPPING_NAMES =
+  "SameDay Locker,Sameday Locker,SameDay,Sameday";
 
 export async function getOrCreateSettings(shop: string) {
   return prisma.shopSettings.upsert({
@@ -90,7 +92,8 @@ export function settingsFromForm(formData: FormData): SettingsInput {
     bookurierPassword: stringValue(formData, "bookurierPassword"),
     bookurierApiKey: stringValue(formData, "bookurierApiKey"),
     bookurierPickupPoint: stringValue(formData, "bookurierPickupPoint"),
-    bookurierDefaultService: stringValue(formData, "bookurierDefaultService") || "9",
+    bookurierDefaultService:
+      stringValue(formData, "bookurierDefaultService") || "9",
     samedayEnabled: formData.get("samedayEnabled") === "on",
     samedayEnvironment: stringValue(formData, "samedayEnvironment") || "prod",
     samedayUsername: stringValue(formData, "samedayUsername"),
@@ -135,14 +138,23 @@ function validateSettings(
       errors.push("Bookurier default pickup point must be a positive number.");
     }
 
-    if (!serviceIds.includes(input.bookurierDefaultService as (typeof serviceIds)[number])) {
+    if (
+      !serviceIds.includes(
+        input.bookurierDefaultService as (typeof serviceIds)[number],
+      )
+    ) {
       errors.push("Bookurier default service is invalid.");
     }
   }
 
   if (input.samedayEnabled) {
-    if (normalizeCheckoutLockerStatus(input.checkoutLockerStatus) !== CHECKOUT_LOCKER_ELIGIBLE) {
-      errors.push("SameDay Locker requires checkout UI extension access on an eligible store or Shopify Plus store.");
+    if (
+      normalizeCheckoutLockerStatus(input.checkoutLockerStatus) !==
+      CHECKOUT_LOCKER_ELIGIBLE
+    ) {
+      errors.push(
+        "SameDay Locker requires checkout UI extension access on an eligible store or Shopify Plus store.",
+      );
     }
 
     if (input.samedayUsername.trim() === "") {
@@ -154,10 +166,13 @@ function validateSettings(
     }
   }
 
-  if (!packageTypeIds.includes(input.samedayPackageType as (typeof packageTypeIds)[number])) {
+  if (
+    !packageTypeIds.includes(
+      input.samedayPackageType as (typeof packageTypeIds)[number],
+    )
+  ) {
     errors.push("SameDay package type is invalid.");
   }
-
 
   return errors;
 }
@@ -174,4 +189,17 @@ function normalizeCheckoutLockerStatus(status: string) {
 
 function stringValue(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
+}
+
+export async function saveCourierRouting(shop: string, value: unknown) {
+  const routing = validateRouting(value);
+  await getOrCreateSettings(shop);
+  await prisma.shopSettings.update({
+    where: { shop },
+    data: {
+      defaultCouriers: JSON.stringify(routing.defaults),
+      courierRules: JSON.stringify(routing.rules),
+    },
+  });
+  return routing;
 }
