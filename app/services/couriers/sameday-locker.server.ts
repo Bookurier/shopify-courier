@@ -24,6 +24,8 @@ export class SamedayLockerProvider implements CourierProvider {
     if (!this.settings.samedayEnabled) {
       throw new Error("SameDay Locker is disabled.");
     }
+    if (!this.client.isConfigured())
+      throw new Error("SameDay API credentials are missing.");
     if (!lockerId) {
       throw new Error("No SameDay locker selected for this order.");
     }
@@ -37,7 +39,7 @@ export class SamedayLockerProvider implements CourierProvider {
       );
     }
     const services = await resolveSamedayServiceCandidates(
-      this.settings.shop,
+      this.settings,
       this.client,
       locker.boxesCount,
     );
@@ -94,55 +96,78 @@ export class SamedayLockerProvider implements CourierProvider {
 }
 
 async function resolveSamedayServiceCandidates(
-  shop: string,
+  original: ShopSettings,
   client: SamedayClient,
   boxesCount: number,
 ) {
   const settings = await prisma.shopSettings.findUniqueOrThrow({
-    where: { shop },
+    where: { shop: original.shop },
   });
-  let serviceMap = parseServiceMap(settings.samedayServicesCache);
-
-  if (!serviceMap.LN || !serviceMap.LH) {
-    try {
-      const services = await client.getServices(1, 500);
-      for (const service of services) {
-        const id = Number(service.id || 0);
-        const code = String(
-          service.serviceCode || service.code || "",
-        ).toUpperCase();
-        if (id > 0 && (code === "LN" || code === "LH")) {
-          serviceMap[code] = id;
-        }
-      }
-
-      await prisma.shopSettings.update({
-        where: { shop },
+  if (
+    settings.samedayUsername !== original.samedayUsername ||
+    settings.samedayPassword !== original.samedayPassword ||
+    settings.samedayEnvironment !== original.samedayEnvironment
+  )
+    throw new Error(
+      "SameDay account settings changed. Retry preparation with the current settings.",
+    );
+  const serviceMap = parseServiceMap(settings.samedayServicesCache);
+  const code = boxesCount > 0 ? "LN" : "LH";
+  const cached = serviceId(serviceMap[code]);
+  if (cached) return [cached];
+  const matches = new Set<number>();
+  for (let page = 1; page <= 100; page++) {
+    const services = await client.getServices(page, 100);
+    for (const service of services) {
+      const id = serviceId(service?.id);
+      const value = service?.serviceCode ?? service?.code;
+      if (!id || typeof value !== "string" || !value.trim())
+        throw new Error("SameDay returned an incomplete service catalogue.");
+      const serviceCode = value.trim().toUpperCase();
+      if (serviceCode === code) matches.add(id);
+      if (serviceCode === "LN" || serviceCode === "LH")
+        serviceMap[serviceCode] = id;
+    }
+    if (services.length < 100) {
+      if (matches.size !== 1)
+        throw new Error(
+          `SameDay ${code} service is unavailable or ambiguous on this account.`,
+        );
+      const result = await prisma.shopSettings.updateMany({
+        where: {
+          shop: settings.shop,
+          samedayUsername: settings.samedayUsername,
+          samedayPassword: settings.samedayPassword,
+          samedayEnvironment: settings.samedayEnvironment,
+        },
         data: { samedayServicesCache: JSON.stringify(serviceMap) },
       });
-    } catch {
-      serviceMap = { LN: serviceMap.LN || 15, LH: serviceMap.LH || 17 };
+      if (result.count !== 1)
+        throw new Error(
+          "SameDay account settings changed. Retry preparation with the current settings.",
+        );
+      return [[...matches][0]];
     }
   }
-
-  const lockerService = serviceMap.LN || 15;
-  const homeService = serviceMap.LH || 17;
-  const candidates =
-    boxesCount > 0 ? [lockerService, homeService] : [homeService];
-
-  return Array.from(new Set(candidates.filter((id) => id > 0)));
+  throw new Error("SameDay service catalogue could not be fully loaded.");
 }
 
-function parseServiceMap(value: string | null) {
-  const fallback = { LN: 15, LH: 17 };
-
+function serviceId(value: unknown) {
+  if (
+    typeof value !== "number" &&
+    (typeof value !== "string" || !/^[0-9]+$/.test(value))
+  )
+    return 0;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : 0;
+}
+function parseServiceMap(value: string | null): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(value || "{}") as Record<string, unknown>;
-    return {
-      LN: Number(parsed.LN || fallback.LN),
-      LH: Number(parsed.LH || fallback.LH),
-    };
+    const parsed = JSON.parse(value || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
   } catch {
-    return fallback;
+    return {};
   }
 }

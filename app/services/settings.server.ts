@@ -170,6 +170,18 @@ export async function saveSettings(shop: string, input: SettingsInput) {
     return { ok: false as const, errors };
   }
 
+  const samedayUsername = input.samedayUsername.trim();
+  const samedayPassword =
+    input.samedayPassword.trim() !== ""
+      ? input.samedayPassword
+      : current.samedayPassword;
+  const samedayEnvironment = normalizeSamedayEnvironment(
+    input.samedayEnvironment,
+  );
+  const samedayAccountChanged =
+    samedayUsername !== current.samedayUsername ||
+    samedayPassword !== current.samedayPassword ||
+    samedayEnvironment !== current.samedayEnvironment;
   const settings = await prisma.shopSettings.update({
     where: { shop },
     data: {
@@ -191,12 +203,10 @@ export async function saveSettings(shop: string, input: SettingsInput) {
       samedayEnabled: input.samedayEnabled,
       samedayAddressEnabled:
         input.samedayAddressEnabled ?? current.samedayAddressEnabled,
-      samedayEnvironment: normalizeSamedayEnvironment(input.samedayEnvironment),
-      samedayUsername: input.samedayUsername.trim(),
-      samedayPassword:
-        input.samedayPassword.trim() !== ""
-          ? input.samedayPassword
-          : current.samedayPassword,
+      samedayEnvironment,
+      samedayUsername,
+      samedayPassword,
+      ...(samedayAccountChanged ? { samedayServicesCache: "{}" } : {}),
       samedayPickupPoint: input.samedayPickupPoint.trim(),
       samedayPackageType: input.samedayPackageType,
       checkoutLockerStatus: normalizeCheckoutLockerStatus(
