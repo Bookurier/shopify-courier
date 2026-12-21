@@ -14,6 +14,9 @@
 - `app/routes/app.orders.tsx` - AWB panel
 - `app/routes/api.pickup-points.tsx` - SameDay locker JSON endpoint used by checkout
 - `app/services/awb.server.ts` - AWB orchestration
+- `app/services/couriers/` - provider factory, clients and request/response contracts
+- `app/services/awb/repository.server.ts` - durable claims, attempts and reconciliation
+- `app/lib/courier-routing.ts` - ordered destination rules
 - `app/services/bookurier.server.ts` - Bookurier API client
 - `app/services/sameday.server.ts` - SameDay API client
 - `app/services/order.server.ts` - order courier detection and validation
@@ -46,12 +49,13 @@ Main Prisma models:
 - `ShopSettings` - per-shop courier configuration
 - `SamedayPickupPoint` - SameDay merchant pickup points
 - `SamedayLocker` - synced SameDay lockers
-- `CourierAwb` - local AWB record, payloads, status and errors
+- `CourierAwb` - local AWB record, saved courier plan, payloads and creation state
+- `CourierAwbAttempt` - submission attempts and reconciliation audit
 - `WebhookReceipt` - webhook idempotency/audit records
 
 ## Order Detection
 
-Bookurier orders are detected by matching Shopify shipping line title/code/source against `bookurierShippingNames`.
+Address-delivery orders are detected by matching Shopify shipping line title/code/source against `bookurierShippingNames`. The destination rules select an ordered provider list; the selected plan is persisted for retries.
 
 SameDay Locker orders are detected by matching shipping line title/code/source against `samedayShippingNames`. The selected locker is read from the checkout/order attribute:
 
@@ -76,7 +80,7 @@ The checkout extension:
 ## Known Shopify Constraints
 
 - Checkout UI extensions on information/shipping/payment steps require Shopify Plus or checkout extensibility eligible stores.
-- Public app installs on non-Plus stores can still use Bookurier normal shipping and AWB generation.
+- Public app installs on non-Plus stores can still use address delivery and AWB generation.
 - Order automation requires the configured order scopes and Shopify Protected Customer Data approval.
 
 ## Deployment Notes

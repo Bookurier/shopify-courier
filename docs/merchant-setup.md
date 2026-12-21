@@ -1,135 +1,45 @@
 # Merchant Setup Guide
 
-This guide is for the store owner or operator after the app has been installed.
+Open `Apps → bookurier-courier → Settings`.
 
-## 1. Open the App
+## Configure couriers
 
-In Shopify Admin, open:
+Enable the couriers you use and enter your own account details:
 
-```text
-Apps -> bookurier-courier
-```
+- **Bookurier:** API username/password, tracking key, pickup point and service.
+- **Sameday:** username/password, environment and pickup point. Sync pickup points before selecting one. Address delivery and Locker have separate enable switches and share credentials.
+- **DPD:** API username/password. The sender comes from the DPD account.
+- **FAN Courier:** username/password, client ID and default parcel dimensions in centimetres. The sender comes from the account.
+- **GLS:** username/password, client number, environment and pickup address/contact details.
+- **Dragon Star Curier:** API key created in myDSC, optional sender branch ID and COD payment type. The key must permit requests from the app's hosting server or integrator.
 
-The app opens on the dashboard, where the merchant can see configuration status, synced lockers and AWB records.
+Save settings. Leaving a saved password or API key blank keeps its current value.
 
-![Bookurier app dashboard](assets/dashboard-page.png)
+Domestic COD requires an unpaid order with an amount in RON. Marking a COD order paid does not establish that collection is still due; ambiguous paid/refunded COD orders are blocked. Prepaid orders are sent without COD. For automatic unpaid COD generation, include `pending` in the eligible financial statuses; `paid` alone will not trigger it.
 
-## 2. Configure Bookurier
+## Shipping methods and rules
 
-Go to `Settings` and configure:
+In Shopify `Settings → Shipping and delivery`, configure your shipping rates. Match their names in the app's `Automation and mapping` fields:
 
-- Enable Bookurier
-- API username
-- API password
-- Tracking API key
-- Default pickup point
-- Default service
+- `Bookurier shipping method names` identifies address delivery. It can contain your generic delivery method name; existing mappings continue to work.
+- `SameDay Locker shipping method names` identifies locker delivery separately.
 
-Save settings.
+In `Courier rules`, choose the default courier list and any county/locality rules. Lists are tried in the displayed order. A locality rule takes priority over its county rule; otherwise the default list applies. Rules use the Romanian delivery address.
 
-Example settings screen:
+A backup courier is tried only after a supported, definite service or limit refusal. Invalid data or missing configuration stops generation. An uncertain result requires verification. Locker orders stay with their selected locker network.
 
-![Courier settings](assets/settings-page.png)
+## Sameday Locker
 
-When preparing public documentation, redact or replace API usernames, tracking API keys and pickup identifiers in this screenshot.
+For an eligible store, set `Checkout locker selector` to `Eligible checkout / Shopify Plus` in the app settings. Enable Locker, save, sync lockers and activate `Bookurier Locker Selector` in the Shopify checkout editor. This requires an eligible store with checkout UI extension access. The current selector recognizes shipping method names containing `sameday` and Romanian delivery addresses.
 
-## 3. Configure SameDay Locker
+The buyer must select a locker. Orders without a valid selection cannot generate a locker AWB. Address delivery does not require the checkout extension.
 
-SameDay Locker requires Shopify checkout extensibility access, normally Shopify Plus or another eligible store setup.
+## Orders and AWBs
 
-In `Settings`:
+Use `Orders / AWB` to sync orders, generate an AWB, refresh status and download its PDF. Enable automatic generation and select eligible financial statuses in settings if needed.
 
-- Enable SameDay Locker
-- Select environment
-- API username
-- API password
-- Pickup point
-- Package type
-- Mark the checkout locker selector as available for this store
+The panel shows each courier attempt and its error. Once an AWB exists, it stays attached to its original courier even if you change the rules.
 
-Then run:
+If Shopify tracking synchronization fails, use `Retry Shopify tracking`; this does not create another AWB. Tracking requires the complete shipment to belong to a supported merchant-managed fulfillment order.
 
-- Sync SameDay pickup points
-- Sync SameDay lockers
-
-After locker sync, the `Lockers` page shows the synchronized SameDay lockers available to checkout.
-
-![SameDay lockers](assets/locker-list-page.png)
-
-## 4. Configure Shopify Shipping Rates
-
-In Shopify Admin:
-
-```text
-Settings -> Shipping and delivery
-```
-
-Create shipping methods/rates whose names match the app mappings.
-
-Recommended names:
-
-- `Bookurier`
-- `SameDay Locker`
-
-In the app settings, the mapping fields are:
-
-- Bookurier shipping method names
-- SameDay Locker shipping method names
-
-These fields accept comma-separated values.
-
-## 5. Activate the Checkout Extension
-
-For stores that support checkout UI extensions:
-
-1. Go to Shopify checkout customization.
-2. Add or activate the `Bookurier Locker Selector` extension.
-3. Save the checkout customization.
-
-The locker dropdown appears only when:
-
-- the selected shipping method contains `sameday`;
-- the delivery country is Romania;
-- SameDay is enabled in the app;
-- active SameDay lockers are synced.
-
-At checkout, the customer selects the SameDay shipping method and then selects a locker from the app dropdown.
-
-![SameDay locker checkout selector](assets/locker-checkout.png)
-
-## 6. AWB Workflow
-
-Go to:
-
-```text
-Apps -> bookurier-courier -> Orders / AWB
-```
-
-Available actions:
-
-- Sync recent orders
-- Generate AWB
-- Refresh status
-- Download PDF label
-
-If auto AWB is enabled, the app attempts AWB generation when a supported order reaches a configured financial status, for example `paid`.
-
-The `Orders / AWB` page shows synced Shopify orders, courier type, AWB status, tracking number and label actions.
-
-![Orders and AWB page](assets/orders-awb-page.png)
-
-After AWB generation, the app writes fulfillment tracking back to the Shopify order. The Shopify order page should show the courier tracking number in the fulfillment card.
-
-![Shopify order with Bookurier tracking](assets/shopify-order-tracking.png)
-
-## SameDay Locker Rules
-
-SameDay AWB generation requires a selected locker. If an order uses SameDay Locker but has no locker attribute, the app marks the AWB record as an error and does not generate AWB.
-
-## Troubleshooting
-
-- No SameDay dropdown: confirm Shopify Plus / checkout extension access, extension activation, Romania delivery address, SameDay enabled, lockers synced and app URL configured.
-- No lockers in dropdown: run SameDay locker sync and confirm the delivery address is in Romania.
-- AWB not generated: check `Orders / AWB` for the error message and confirm the shipping method mapping.
-- Order sync or AWB action says Shopify denied order access: confirm `read_orders`/`write_orders` scopes, Protected Customer Data access for `Name`, `Email`, `Phone` and `Address`, then reauthorize the app.
-- Tracking not written back: confirm fulfillment scopes are approved and the order has an open fulfillment order.
+For an uncertain result, check with the courier first. Confirm the existing AWB number, or confirm that no AWB was created before manually retrying. Do not confirm absence merely because the request timed out. A submission still in progress cannot be unlocked this way; contact the app operator if it remains stuck.

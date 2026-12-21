@@ -1,85 +1,32 @@
 # Operations Guide
 
-## Routine Tasks
+## Routine actions
 
-### Sync SameDay Pickup Points
+- Sync Sameday pickup points after account or pickup configuration changes.
+- Sync Sameday lockers periodically.
+- Inspect `Orders / AWB` for courier attempts and errors.
+- Retry Shopify tracking separately when an AWB exists but fulfillment synchronization failed.
 
-Use when SameDay credentials or merchant pickup point configuration changes.
+## Uncertain submissions
 
-```text
-Settings -> Sync SameDay pickup points
-```
+Timeouts and unrecognized creation responses do not permit automatic retry or fallback. Verify the shipment with the courier, then use the explicit confirmation actions in the order panel. Confirmation preserves stored request/response data and labels. Confirming absence permits a manual retry only, using the original courier list.
 
-### Sync SameDay Lockers
+A preparation can be cancelled before submission. An `in_progress` submission cannot be reconciled in the UI: an operator must establish that its worker has stopped and verify the courier outcome before controlled recovery. Never reset its state merely because time has elapsed.
 
-Use periodically or when checkout locker availability looks stale.
+## Shopify access
 
-```text
-Settings -> Sync SameDay lockers
-```
+Order automation requires the approved order/fulfillment/location scopes and Protected Customer Data access. Reauthorize the app after scope changes.
 
-## AWB Panel
+Mixed fulfillment ownership, partial shipments or incomplete fulfillment visibility can block tracking synchronization. The AWB remains stored; resolve the shipment in Shopify before retrying tracking.
 
-```text
-Orders / AWB
-```
+## Updates
 
-Supported actions:
-
-- sync recent Shopify orders;
-- generate AWB manually;
-- refresh AWB status;
-- download AWB PDF label.
-
-## Auto AWB
-
-Auto AWB is controlled from:
-
-```text
-Settings -> Automation and mapping
-```
-
-The app checks configured financial status names, for example:
-
-```text
-paid
-```
-
-SameDay AWB is never generated automatically unless a locker id is present and active.
-
-## Error Handling
-
-Common errors:
-
-- `Shipping method does not match...` - update shipping method mappings.
-- `No SameDay locker selected...` - buyer selected SameDay but no locker attribute was stored.
-- `Selected SameDay locker is no longer active` - sync lockers and retry.
-- `Order payload is missing` - sync recent orders and retry.
-- fulfillment write-back error - confirm fulfillment scopes and open fulfillment order.
-
-## Reauthorization
-
-Reauthorize after scope changes:
-
-1. Stop local dev server if needed.
-2. Run `npm run dev`.
-3. Open the app preview/install link.
-4. Approve the new scopes.
-
-For production, use the install link from the Partner Dashboard or the App Store install flow.
-
-## Logs
-
-During local development:
+Back up the database, then apply Prisma migrations before serving the updated app:
 
 ```bash
-npm run dev
+npm run setup
 ```
 
-For Shopify extension/app logs:
+Do not reset the database or reinstall the app to apply migrations. Existing settings, sessions and AWB records must be retained.
 
-```bash
-shopify app logs
-```
-
-For production, use the hosting provider logs plus Shopify webhook delivery logs in the Partner Dashboard.
+For local development, use `npm run dev`. Production diagnostics use the hosting logs and Shopify webhook delivery logs. Keep credentials and shipment data out of public logs and reports.

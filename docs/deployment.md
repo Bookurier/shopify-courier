@@ -9,7 +9,7 @@ This guide describes how to deploy the Shopify app backend and publish the Shopi
 - Shopify Partner account owned by Bookurier or the deploying client.
 - A public HTTPS hosting URL for the app backend.
 - A production database.
-- Bookurier and, optionally, SameDay API credentials.
+- Bookurier credentials and account credentials for each additional enabled courier.
 
 ## Create the Client-Owned Shopify App
 
