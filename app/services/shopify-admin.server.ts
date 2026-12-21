@@ -6,7 +6,10 @@ import {
 } from "./order.server";
 
 export type AdminGraphql = {
-  graphql: (query: string, options?: Record<string, unknown>) => Promise<Response>;
+  graphql: (
+    query: string,
+    options?: Record<string, unknown>,
+  ) => Promise<Response>;
 };
 
 export async function syncRecentOrdersFromShopify(
@@ -204,14 +207,27 @@ export async function writeFulfillmentTracking(input: {
     return { ok: false, reason: "Order id is not a Shopify GraphQL id." };
   }
 
-  const fulfillmentOrders = await getFulfillmentOrders(input.admin, input.orderId);
-  const fulfillable = fulfillmentOrders.find((fulfillmentOrder) => {
-    const status = String(fulfillmentOrder.status || "").toUpperCase();
-    return ["OPEN", "IN_PROGRESS", "SCHEDULED"].includes(status);
-  });
-
-  if (!fulfillable) {
-    return { ok: false, reason: "No open Shopify fulfillment order found." };
+  const fulfillmentOrders = await getFulfillmentOrders(
+    input.admin,
+    input.orderId,
+  );
+  const openOrders = fulfillmentOrders.filter(
+    (order) => order.status !== "CLOSED" && order.status !== "CANCELLED",
+  );
+  const fulfillable = openOrders.length === 1 ? openOrders[0] : null;
+  if (
+    !fulfillable ||
+    fulfillable.status !== "OPEN" ||
+    fulfillable.assignedLocation?.location?.isFulfillmentService !== false ||
+    !fulfillable.supportedActions?.some(
+      (action) => action.action === "CREATE_FULFILLMENT",
+    )
+  ) {
+    return {
+      ok: false,
+      reason:
+        "Tracking requires one open merchant-managed fulfillment order with permission to create fulfillment.",
+    };
   }
 
   const data = await adminGraphql<FulfillmentCreateResponse>(
@@ -289,6 +305,8 @@ async function getFulfillmentOrders(admin: AdminGraphql, orderId: string) {
             id
             status
             requestStatus
+            supportedActions { action }
+            assignedLocation { location { isFulfillmentService } }
           }
         }
       }
@@ -310,7 +328,10 @@ async function adminGraphql<T>(
   if (Array.isArray(json.errors) && json.errors.length > 0) {
     throw new Error(
       json.errors
-        .map((error: { message?: string }) => error.message || "Shopify GraphQL error.")
+        .map(
+          (error: { message?: string }) =>
+            error.message || "Shopify GraphQL error.",
+        )
         .join("; "),
     );
   }
@@ -325,7 +346,9 @@ export function normalizeGraphqlOrder(order: GraphqlOrder): ShopifyOrderLike & {
   cancelled_at?: string | null;
   total_weight?: number;
   refunds?: unknown[];
-  current_total_price_set?: { presentment_money?: { amount?: string; currency_code?: string } };
+  current_total_price_set?: {
+    presentment_money?: { amount?: string; currency_code?: string };
+  };
   currency?: string;
   payment_gateway_names?: string[];
   billing_address?: ShopifyOrderLike["shipping_address"];
@@ -340,12 +363,20 @@ export function normalizeGraphqlOrder(order: GraphqlOrder): ShopifyOrderLike & {
     email: order.email || "",
     phone: order.phone || "",
     cancelled_at: order.cancelledAt,
-    total_weight: order.currentTotalWeight == null ? undefined : Number(order.currentTotalWeight),
+    total_weight:
+      order.currentTotalWeight == null
+        ? undefined
+        : Number(order.currentTotalWeight),
     refunds: order.refunds || [],
-    current_total_price_set: order.currentTotalPriceSet ? { presentment_money: {
-      amount: order.currentTotalPriceSet.presentmentMoney?.amount,
-      currency_code: order.currentTotalPriceSet.presentmentMoney?.currencyCode,
-    } } : undefined,
+    current_total_price_set: order.currentTotalPriceSet
+      ? {
+          presentment_money: {
+            amount: order.currentTotalPriceSet.presentmentMoney?.amount,
+            currency_code:
+              order.currentTotalPriceSet.presentmentMoney?.currencyCode,
+          },
+        }
+      : undefined,
     total_price: order.totalPriceSet?.shopMoney?.amount || "0",
     currency: String(order.totalPriceSet?.shopMoney?.currencyCode || ""),
     payment_gateway_names: order.paymentGatewayNames || [],
@@ -398,7 +429,15 @@ type OrderResponse = {
 type FulfillmentOrdersResponse = {
   order: {
     fulfillmentOrders: {
-      nodes: Array<{ id: string; status: string; requestStatus: string }>;
+      nodes: Array<{
+        id: string;
+        status: string;
+        requestStatus: string;
+        supportedActions?: Array<{ action: string }>;
+        assignedLocation?: {
+          location?: { isFulfillmentService: boolean } | null;
+        };
+      }>;
     };
   } | null;
 };
@@ -422,7 +461,9 @@ type GraphqlOrder = {
   cancelledAt?: string | null;
   currentTotalWeight?: string | number;
   refunds?: Array<{ id: string }>;
-  currentTotalPriceSet?: { presentmentMoney?: { amount?: string; currencyCode?: string } };
+  currentTotalPriceSet?: {
+    presentmentMoney?: { amount?: string; currencyCode?: string };
+  };
   totalPriceSet?: { shopMoney?: { amount?: string; currencyCode?: string } };
   paymentGatewayNames?: string[];
   shippingAddress?: GraphqlAddress | null;

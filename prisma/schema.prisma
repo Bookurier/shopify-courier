@@ -138,6 +138,8 @@ model SamedayLockerSelection {
 }
 
 model CourierAwb {
+  creationState        String    @default("idle")
+  attempts             CourierAwbAttempt[]
   id                   String    @id @default(cuid())
   shop                 String
   orderId              String
@@ -179,4 +181,21 @@ model WebhookReceipt {
   @@unique([shop, topic, webhookId])
   @@index([shop, topic])
   @@index([shop, resourceId])
+}
+
+model CourierAwbAttempt {
+  id              String   @id @default(cuid())
+  shop            String
+  orderId         String
+  courier         String
+  trigger         String
+  state           String   @default("pending")
+  requestPayload  String?
+  responsePayload String?
+  awbCode         String?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  awb             CourierAwb @relation(fields: [shop, orderId], references: [shop, orderId], onDelete: Cascade)
+  @@index([shop, orderId, createdAt])
 }

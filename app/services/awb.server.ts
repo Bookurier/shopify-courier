@@ -10,8 +10,11 @@ import type { ApiPayload, CreatedAwb } from "./couriers/types";
 import {
   findAwbById,
   findAwbForOrder,
-  markError,
-  markPending,
+  claimCreation,
+  releasePreparation,
+  startAttempt,
+  markAttemptUncertain,
+  saveCreatedAttempt,
   updateAwb,
 } from "./awb/repository.server";
 import { extractTrackingStatus, mergeResponsePayload } from "./awb/response";
@@ -21,52 +24,42 @@ export async function generateAwbForRecord(input: {
   shop: string;
   orderId: string;
   trigger: "manual" | "auto";
-  allowExisting?: boolean;
   admin?: AdminGraphql;
 }) {
   const { shop, orderId } = input;
-  const awb = await findAwbForOrder(shop, orderId);
-  if (awb.awbCode && !input.allowExisting) {
-    throw new Error("AWB already exists for this order.");
-  }
-  const orderPayload = awb.orderPayload || awb.requestPayload;
-  if (!orderPayload) {
-    throw new Error(
-      "Order payload is missing. Re-sync the order before AWB generation.",
-    );
-  }
-  const order = JSON.parse(orderPayload) as ShopifyOrderPayload;
-  if (!supportsCourier(awb.courier)) {
-    throw new Error(
-      "Order shipping method is not supported by Bookurier Courier.",
-    );
-  }
-
-  const settings = await prisma.shopSettings.findUniqueOrThrow({
-    where: { shop },
-  });
-  const provider = createCourierProvider(awb.courier, settings);
-  const attempts = await provider.prepare(order, awb.lockerId);
-  let lastError: unknown = new Error("AWB could not be generated.");
-
-  for (const attempt of attempts) {
-    await markPending(
+  await claimCreation(shop, orderId);
+  let attemptId: string | null = null;
+  try {
+    const awb = await findAwbForOrder(shop, orderId);
+    const orderPayload = awb.orderPayload || awb.requestPayload;
+    if (!orderPayload)
+      throw new Error(
+        "Order payload is missing. Re-sync the order before AWB generation.",
+      );
+    const order = JSON.parse(orderPayload) as ShopifyOrderPayload;
+    if (!supportsCourier(awb.courier))
+      throw new Error(
+        "Order shipping method is not supported by Bookurier Courier.",
+      );
+    const settings = await prisma.shopSettings.findUniqueOrThrow({
+      where: { shop },
+    });
+    const provider = createCourierProvider(awb.courier, settings);
+    const attempts = await provider.prepare(order, awb.lockerId);
+    // Only the first service is used until a documented refusal classifier can prove absence.
+    const attempt = attempts[Symbol.iterator]().next().value;
+    if (!attempt) throw new Error("No AWB service is available.");
+    attemptId = await startAttempt(
       shop,
       orderId,
       awb.courier,
       attempt.requestPayload,
       input.trigger,
     );
-    let result: CreatedAwb;
-    try {
-      result = await attempt.create();
-    } catch (error) {
-      lastError = error;
-      if (provider.canRetryCreation(error)) {
-        continue;
-      }
-      break;
-    }
+    const result: CreatedAwb = await attempt.create();
+    if (!result.awbCode)
+      throw new Error("Courier did not return an AWB number.");
+    const saved = await saveCreatedAttempt(shop, orderId, attemptId, result);
 
     let trackingResponse: ApiPayload | null = null;
     let providerStatus = "AWB created";
@@ -74,12 +67,12 @@ export async function generateAwbForRecord(input: {
       try {
         trackingResponse = await provider.getTracking({
           awbCode: result.awbCode,
-          responsePayload: null,
+          responsePayload: saved.responsePayload,
         });
         providerStatus =
           extractTrackingStatus(trackingResponse) || providerStatus;
       } catch {
-        trackingResponse = null;
+        /* Creation is already durable; tracking can be refreshed separately. */
       }
     }
     const fulfillment = await writeTrackingIfPossible({
@@ -88,26 +81,23 @@ export async function generateAwbForRecord(input: {
       awbCode: result.awbCode,
       company: provider.trackingCompany,
     });
-
-    // A persistence or Shopify error after creation must never trigger another AWB request.
     return updateAwb(shop, orderId, {
-      awbCode: result.awbCode,
-      ...(result.lockerId !== undefined ? { lockerId: result.lockerId } : {}),
-      ...(result.labelUrl !== undefined ? { labelUrl: result.labelUrl } : {}),
       status: providerStatus,
-      panelStatus: PANEL_STATUS_GENERATED,
-      panelStatusCheckedAt: new Date(),
-      errorMessage: null,
       responsePayload: JSON.stringify({
         create: result.response,
         tracking: trackingResponse,
         fulfillment,
       }),
     });
+  } catch (error) {
+    if (attemptId) {
+      // Conditional update cannot turn an already persisted success back into uncertainty.
+      await markAttemptUncertain(shop, orderId, attemptId);
+    } else {
+      await releasePreparation(shop, orderId, error);
+    }
+    throw error;
   }
-
-  await markError(shop, orderId, awb.courier, lastError);
-  throw lastError;
 }
 
 export async function refreshAwbForRecord(shop: string, awbId: string) {

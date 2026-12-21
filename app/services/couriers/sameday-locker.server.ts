@@ -71,9 +71,8 @@ export class SamedayLockerProvider implements CourierProvider {
     }
   }
 
-  canRetryCreation(error: unknown) {
-    // Existing service-candidate policy; this is not cross-courier fallback.
-    return isValidationFailure(error);
+  canRetryCreation() {
+    return false;
   }
 
   hasInitialTracking() {
@@ -146,13 +145,4 @@ function parseServiceMap(value: string | null) {
   } catch {
     return fallback;
   }
-}
-
-function isValidationFailure(error: unknown) {
-  const message = error instanceof Error ? error.message.toLowerCase() : "";
-  return (
-    message.includes("validation failed") ||
-    message.includes("http 400") ||
-    message.includes("http 500")
-  );
 }
