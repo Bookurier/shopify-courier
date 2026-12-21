@@ -346,3 +346,50 @@ export async function reconcileAwb(input: {
     });
   });
 }
+
+// Compare-and-swap merges keep a concurrent refresh from dropping tracking or stored labels.
+export async function saveAwbResponsePart(
+  shop: string,
+  id: string,
+  key: "tracking" | "fulfillment",
+  value: Record<string, unknown>,
+  status?: string,
+) {
+  for (let retry = 0; retry < 5; retry++) {
+    const current = await findAwbById(shop, id);
+    if (!current.awbCode || current.creationState !== "created")
+      throw new Error("An existing confirmed AWB is required.");
+    let payload: Record<string, unknown> = {};
+    try {
+      const decoded = JSON.parse(current.responsePayload || "{}");
+      if (decoded && typeof decoded === "object" && !Array.isArray(decoded))
+        payload = decoded;
+    } catch {
+      throw new Error(
+        "Stored AWB response is invalid. No tracking data was replaced.",
+      );
+    }
+    const prior = payload.fulfillment as { ok?: unknown } | undefined;
+    if (key === "fulfillment" && prior?.ok === true && value.ok !== true)
+      return current;
+    const saved = await prisma.courierAwb.updateMany({
+      where: {
+        id,
+        shop,
+        awbCode: current.awbCode,
+        creationState: "created",
+        responsePayload: current.responsePayload,
+      },
+      data: {
+        responsePayload: JSON.stringify({ ...payload, [key]: value }),
+        ...(status ? { status } : {}),
+        panelStatus: "generated",
+        panelStatusCheckedAt: new Date(),
+      },
+    });
+    if (saved.count === 1) return findAwbById(shop, id);
+  }
+  throw new Error(
+    "Tracking changed concurrently. Refresh the order before retrying.",
+  );
+}

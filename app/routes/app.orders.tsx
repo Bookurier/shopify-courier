@@ -1,3 +1,4 @@
+import { storedFulfillmentResult } from "../services/awb/response";
 import { reconcileAwb } from "../services/awb/repository.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, useActionData, useLoaderData } from "react-router";
@@ -8,6 +9,7 @@ import prisma from "../db.server";
 import {
   generateAwbForRecord,
   refreshAwbForRecord,
+  retryTrackingForRecord,
 } from "../services/awb.server";
 import { COURIER_SAMEDAY_LOCKER } from "../lib/bookurier.constants";
 import {
@@ -21,6 +23,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     where: { shop: session.shop },
     orderBy: { updatedAt: "desc" },
     take: 50,
+    omit: { requestPayload: true },
     include: {
       attempts: {
         orderBy: { createdAt: "asc" },
@@ -36,7 +39,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     },
   });
 
-  return { awbs };
+  return {
+    awbs: awbs.map(({ responsePayload, orderPayload, ...awb }) => ({
+      ...awb,
+      hasOrderPayload: Boolean(orderPayload),
+      fulfillment: storedFulfillmentResult(responsePayload),
+    })),
+  };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -157,6 +166,28 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
   }
 
+  if (intent === "retryTracking") {
+    try {
+      const awb = await retryTrackingForRecord(
+        session.shop,
+        String(formData.get("awbId") || ""),
+        admin,
+      );
+      const result = storedFulfillmentResult(awb.responsePayload);
+      return result.ok
+        ? {
+            ok: true,
+            message: "Shopify tracking is synced. No new AWB was issued.",
+          }
+        : { ok: false, error: result.reason };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Tracking sync failed.",
+      };
+    }
+  }
+
   if (intent === "refreshAwb") {
     const awbId = String(formData.get("awbId") || "");
     try {
@@ -245,7 +276,7 @@ export default function Orders() {
 
                   {!awb.awbCode &&
                   awb.creationState === "idle" &&
-                  awb.orderPayload &&
+                  awb.hasOrderPayload &&
                   (awb.courier !== COURIER_SAMEDAY_LOCKER || awb.lockerId) ? (
                     <Form method="post">
                       <input type="hidden" name="intent" value="generateAwb" />
@@ -260,6 +291,22 @@ export default function Orders() {
                         <s-button type="submit">Refresh</s-button>
                       </Form>
                       <DownloadPdfButton awbId={awb.id} />
+                      <div>
+                        {awb.fulfillment.ok
+                          ? "Shopify tracking synced."
+                          : awb.fulfillment.reason}
+                      </div>
+                      <Form method="post">
+                        <input
+                          type="hidden"
+                          name="intent"
+                          value="retryTracking"
+                        />
+                        <input type="hidden" name="awbId" value={awb.id} />
+                        <s-button type="submit">
+                          Retry Shopify tracking
+                        </s-button>
+                      </Form>
                     </div>
                   ) : null}
                 </div>

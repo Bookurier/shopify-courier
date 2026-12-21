@@ -63,3 +63,24 @@ export function serializeError(error: unknown) {
     payload: apiError.payload,
   };
 }
+
+export function storedFulfillmentResult(responsePayload: string | null) {
+  try {
+    const result = JSON.parse(responsePayload || "{}").fulfillment;
+    return {
+      ok: result?.ok === true,
+      reason:
+        typeof result?.reason === "string"
+          ? result.reason
+          : "Tracking has not been synced.",
+      fulfillmentId:
+        typeof result?.fulfillmentId === "string" ? result.fulfillmentId : "",
+    };
+  } catch {
+    return {
+      ok: false,
+      reason: "Stored tracking result is unavailable.",
+      fulfillmentId: "",
+    };
+  }
+}

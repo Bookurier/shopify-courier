@@ -207,18 +207,76 @@ export async function writeFulfillmentTracking(input: {
     return { ok: false, reason: "Order id is not a Shopify GraphQL id." };
   }
 
-  const fulfillmentOrders = await getFulfillmentOrders(
+  const { fulfillmentOrders, shippingItems } = await getFulfillmentOrders(
     input.admin,
     input.orderId,
   );
-  const openOrders = fulfillmentOrders.filter(
-    (order) => order.status !== "CLOSED" && order.status !== "CANCELLED",
+  const orders = fulfillmentOrders.filter(
+    (order) => order.status !== "CANCELLED",
   );
-  const fulfillable = openOrders.length === 1 ? openOrders[0] : null;
+  const fulfillable = orders.length === 1 ? orders[0] : null;
   if (
     !fulfillable ||
+    fulfillable.assignedLocation?.location?.isFulfillmentService !== false
+  ) {
+    return {
+      ok: false,
+      reason:
+        "Tracking requires one merchant-managed fulfillment order. Multiple locations or third-party fulfillment must be handled in Shopify.",
+    };
+  }
+  const assignedItems = fulfillable.lineItems.nodes.filter(
+    (item) => item.requiresShipping,
+  );
+  if (
+    !shippingItems.length ||
+    assignedItems.length !== shippingItems.length ||
+    shippingItems.some(
+      (item) =>
+        assignedItems.filter(
+          (assigned) =>
+            assigned.lineItem.id === item.id &&
+            assigned.totalQuantity === item.currentQuantity,
+        ).length !== 1,
+    )
+  ) {
+    return {
+      ok: false,
+      reason:
+        "The visible fulfillment order does not cover every shippable item and quantity. Review split or third-party fulfillment in Shopify.",
+    };
+  }
+  const existing = fulfillable.fulfillments.nodes.filter(
+    (row) => row.status !== "CANCELLED",
+  );
+  if (existing.length) {
+    const match = existing.length === 1 ? existing[0] : null;
+    if (
+      fulfillable.status === "CLOSED" &&
+      assignedItems.every((item) => item.remainingQuantity === 0) &&
+      match?.status === "SUCCESS" &&
+      (match.service === null ||
+        match.service?.id === "gid://shopify/FulfillmentService/manual") &&
+      match.location?.isFulfillmentService === false &&
+      match.location.id === fulfillable.assignedLocation.location.id &&
+      match.trackingInfo?.length === 1 &&
+      match.trackingInfo[0].number === input.number &&
+      match.trackingInfo[0].company?.trim().toLowerCase() ===
+        input.company.trim().toLowerCase()
+    ) {
+      return { ok: true, fulfillmentId: match.id, status: match.status };
+    }
+    return {
+      ok: false,
+      reason:
+        "Existing or partial fulfillment has different tracking or ownership. Review it in Shopify; no tracking was overwritten.",
+    };
+  }
+  if (
     fulfillable.status !== "OPEN" ||
-    fulfillable.assignedLocation?.location?.isFulfillmentService !== false ||
+    assignedItems.some(
+      (item) => item.remainingQuantity !== item.totalQuantity,
+    ) ||
     !fulfillable.supportedActions?.some(
       (action) => action.action === "CREATE_FULFILLMENT",
     )
@@ -226,7 +284,7 @@ export async function writeFulfillmentTracking(input: {
     return {
       ok: false,
       reason:
-        "Tracking requires one open merchant-managed fulfillment order with permission to create fulfillment.",
+        "Tracking requires an open merchant-managed fulfillment order with permission to create fulfillment.",
     };
   }
 
@@ -262,15 +320,25 @@ export async function writeFulfillmentTracking(input: {
     },
   );
 
-  const errors = data.fulfillmentCreate.userErrors || [];
-  if (errors.length > 0) {
-    throw new Error(errors.map((error) => error.message).join("; "));
-  }
-
+  const result = data?.fulfillmentCreate;
+  if (!result || !Array.isArray(result.userErrors))
+    throw new Error(
+      "Shopify returned an incomplete fulfillment response. Retry tracking to verify the result.",
+    );
+  if (result.userErrors.length)
+    throw new Error(result.userErrors.map((error) => error.message).join("; "));
+  if (
+    typeof result.fulfillment?.id !== "string" ||
+    !result.fulfillment.id.startsWith("gid://shopify/Fulfillment/") ||
+    result.fulfillment.status !== "SUCCESS"
+  )
+    throw new Error(
+      "Shopify did not confirm successful fulfillment. Retry tracking to verify the result.",
+    );
   return {
     ok: true,
-    fulfillmentId: data.fulfillmentCreate.fulfillment?.id || "",
-    status: data.fulfillmentCreate.fulfillment?.status || "",
+    fulfillmentId: result.fulfillment.id,
+    status: result.fulfillment.status,
   };
 }
 
@@ -300,13 +368,20 @@ async function getFulfillmentOrders(admin: AdminGraphql, orderId: string) {
     `#graphql
     query BookurierFulfillmentOrders($id: ID!) {
       order(id: $id) {
-        fulfillmentOrders(first: 50) {
+        lineItems(first: 100) { pageInfo { hasNextPage } nodes { id currentQuantity requiresShipping } }
+        fulfillmentOrders(first: 2) {
+          pageInfo { hasNextPage }
           nodes {
             id
             status
             requestStatus
             supportedActions { action }
-            assignedLocation { location { isFulfillmentService } }
+            assignedLocation { location { id isFulfillmentService } }
+            lineItems(first: 100) { pageInfo { hasNextPage } nodes { totalQuantity remainingQuantity requiresShipping lineItem { id } } }
+            fulfillments(first: 2) {
+              pageInfo { hasNextPage }
+              nodes { id status service { id } location { id isFulfillmentService } trackingInfo { company number } }
+            }
           }
         }
       }
@@ -314,7 +389,70 @@ async function getFulfillmentOrders(admin: AdminGraphql, orderId: string) {
     { id: orderId },
   );
 
-  return data.order?.fulfillmentOrders.nodes || [];
+  const connection = data?.order?.fulfillmentOrders;
+  if (
+    !connection ||
+    !Array.isArray(connection.nodes) ||
+    connection.pageInfo?.hasNextPage !== false
+  )
+    throw new Error(
+      "Shopify fulfillment orders are missing or exceed the supported page. Review fulfillment in Shopify.",
+    );
+  if (
+    connection.nodes.some(
+      (row) =>
+        !row ||
+        !row.id ||
+        !row.status ||
+        !row.assignedLocation?.location?.id ||
+        !Array.isArray(row.fulfillments?.nodes) ||
+        row.fulfillments.pageInfo?.hasNextPage !== false ||
+        row.fulfillments.nodes.some(
+          (f) => !f || !f.id || !f.status || !Array.isArray(f.trackingInfo),
+        ),
+    )
+  )
+    throw new Error(
+      "Shopify returned incomplete fulfillment details. No tracking was changed.",
+    );
+  const items = data.order?.lineItems;
+  if (
+    !items ||
+    !Array.isArray(items.nodes) ||
+    items.pageInfo?.hasNextPage !== false ||
+    items.nodes.some(
+      (item) =>
+        !item ||
+        typeof item.id !== "string" ||
+        typeof item.requiresShipping !== "boolean" ||
+        !Number.isSafeInteger(item.currentQuantity) ||
+        item.currentQuantity < 0,
+    ) ||
+    connection.nodes.some(
+      (row) =>
+        !Array.isArray(row.lineItems?.nodes) ||
+        row.lineItems.pageInfo?.hasNextPage !== false ||
+        row.lineItems.nodes.some(
+          (item) =>
+            !item ||
+            typeof item.lineItem?.id !== "string" ||
+            typeof item.requiresShipping !== "boolean" ||
+            !Number.isSafeInteger(item.totalQuantity) ||
+            item.totalQuantity < 0 ||
+            !Number.isSafeInteger(item.remainingQuantity) ||
+            item.remainingQuantity < 0,
+        ),
+    )
+  )
+    throw new Error(
+      "Shopify line item coverage is incomplete. No tracking was changed.",
+    );
+  return {
+    fulfillmentOrders: connection.nodes,
+    shippingItems: items.nodes.filter(
+      (item) => item.requiresShipping && item.currentQuantity > 0,
+    ),
+  };
 }
 
 async function adminGraphql<T>(
@@ -324,6 +462,8 @@ async function adminGraphql<T>(
 ) {
   const response = await admin.graphql(query, { variables });
   const json = await response.json();
+  if (!response.ok)
+    throw new Error(`Shopify GraphQL returned HTTP ${response.status}.`);
 
   if (Array.isArray(json.errors) && json.errors.length > 0) {
     throw new Error(
@@ -336,6 +476,8 @@ async function adminGraphql<T>(
     );
   }
 
+  if (!json.data || typeof json.data !== "object")
+    throw new Error("Shopify GraphQL response is missing data.");
   return json.data as T;
 }
 
@@ -428,14 +570,44 @@ type OrderResponse = {
 
 type FulfillmentOrdersResponse = {
   order: {
+    lineItems: {
+      pageInfo: { hasNextPage: boolean };
+      nodes: Array<{
+        id: string;
+        currentQuantity: number;
+        requiresShipping: boolean;
+      }>;
+    };
     fulfillmentOrders: {
+      pageInfo: { hasNextPage: boolean };
       nodes: Array<{
         id: string;
         status: string;
-        requestStatus: string;
         supportedActions?: Array<{ action: string }>;
-        assignedLocation?: {
-          location?: { isFulfillmentService: boolean } | null;
+        assignedLocation: {
+          location: { id: string; isFulfillmentService: boolean } | null;
+        };
+        lineItems: {
+          pageInfo: { hasNextPage: boolean };
+          nodes: Array<{
+            totalQuantity: number;
+            remainingQuantity: number;
+            requiresShipping: boolean;
+            lineItem: { id: string };
+          }>;
+        };
+        fulfillments: {
+          pageInfo: { hasNextPage: boolean };
+          nodes: Array<{
+            id: string;
+            status: string;
+            service: { id: string } | null;
+            location: { id: string; isFulfillmentService: boolean } | null;
+            trackingInfo: Array<{
+              company: string | null;
+              number: string | null;
+            }>;
+          }>;
         };
       }>;
     };
