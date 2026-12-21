@@ -1,3 +1,4 @@
+import { parseAwbCode } from "../awb-code";
 import type { DpdShipmentRequest } from "./request";
 export type DpdResponse = Record<string, unknown>;
 export class DpdApiError extends Error {
@@ -105,10 +106,7 @@ export class DpdClient {
   }
   async create(payload: DpdShipmentRequest) {
     const response = await this.json("/shipment", payload);
-    const awbCode =
-      typeof response.id === "string" || typeof response.id === "number"
-        ? String(response.id).trim()
-        : "";
+    const awbCode = parseAwbCode(response.id);
     if (!awbCode)
       throw new DpdApiError("DPD shipment number is missing.", response);
     return { awbCode, response };

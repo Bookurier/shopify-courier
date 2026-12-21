@@ -1,3 +1,4 @@
+import { parseAwbCode } from "../awb-code";
 import type { FanShipmentRequest } from "./request";
 type Payload = Record<string, unknown>;
 export class FanApiError extends Error {
@@ -146,9 +147,7 @@ export class FanClient {
         "FAN Courier AWB response is incomplete or contains errors.",
         response,
       );
-    const id = rows[0]?.awbNumber;
-    const awbCode =
-      typeof id === "string" || typeof id === "number" ? String(id).trim() : "";
+    const awbCode = parseAwbCode(rows[0]?.awbNumber);
     if (!awbCode)
       throw new FanApiError("FAN Courier AWB number is missing.", response);
     return { awbCode, response };

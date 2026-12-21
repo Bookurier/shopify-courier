@@ -1,3 +1,4 @@
+import { parseAwbCode } from "./couriers/awb-code";
 import { BOOKURIER_API_BASE_URL } from "../lib/bookurier.constants";
 
 export class BookurierApiError extends Error {
@@ -163,20 +164,10 @@ export class BookurierClient {
 export function extractBookurierAwbCode(response: Record<string, unknown>) {
   const data = response.data;
 
-  if (Array.isArray(data)) {
-    for (const value of data) {
-      const awbCode = String(value || "").trim();
-      if (awbCode) {
-        return awbCode;
-      }
-    }
-  }
-
-  return "";
+  return Array.isArray(data) && data.length === 1 ? parseAwbCode(data[0]) : "";
 }
 
 function extractApiMessage(payload: Record<string, unknown>, fallback: string) {
   const message = String(payload.message || "").trim();
   return message || fallback;
 }
-

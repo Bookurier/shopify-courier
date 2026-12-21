@@ -1,3 +1,4 @@
+import { parseAwbCode } from "../awb-code";
 import type { DragonShipmentRequest } from "./request";
 type Payload = Record<string, unknown>;
 export class DragonApiError extends Error {
@@ -90,9 +91,7 @@ export class DragonClient {
         payload,
       ),
     );
-    const id = response.awb;
-    const awbCode =
-      typeof id === "string" || typeof id === "number" ? String(id) : "";
+    const awbCode = parseAwbCode(response.awb);
     if (!/^[1-9][0-9]*$/.test(awbCode))
       throw new DragonApiError(
         "Dragon AWB number is missing. Check myDSC before retrying.",

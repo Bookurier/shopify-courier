@@ -1,3 +1,4 @@
+import { parseAwbCode } from "../awb-code";
 export function parseGlsCreation(data: Record<string, unknown>) {
   const { Labels, ...response } = data;
   const pdf =
@@ -12,11 +13,7 @@ export function parseGlsCreation(data: Record<string, unknown>) {
   };
   const rows = data.PrintLabelsInfoList;
   const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-  const awbCode =
-    typeof row?.ParcelNumber === "string" ||
-    typeof row?.ParcelNumber === "number"
-      ? String(row.ParcelNumber)
-      : "";
+  const awbCode = parseAwbCode(row?.ParcelNumber);
   if (
     !row ||
     !Number.isInteger(Number(row.ParcelId)) ||
