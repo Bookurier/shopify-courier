@@ -14,6 +14,8 @@ export type ShopifyOrderLike = {
   admin_graphql_api_id?: string;
   name?: string;
   financial_status?: string;
+  cancelled_at?: string | null;
+  cancelledAt?: string | null;
   displayFinancialStatus?: string;
   display_financial_status?: string;
   note_attributes?: Array<{ name?: string; value?: string }>;
@@ -169,7 +171,7 @@ export function shouldAutoGenerateAwb(
   settings: Pick<ShopSettings, "autoAwbEnabled" | "autoAwbStatusNames">,
   order: ShopifyOrderLike,
 ) {
-  if (!settings.autoAwbEnabled) {
+  if (!settings.autoAwbEnabled || order.cancelled_at || order.cancelledAt) {
     return false;
   }
 

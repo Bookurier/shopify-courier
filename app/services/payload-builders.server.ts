@@ -11,6 +11,7 @@ export type ShopifyOrderPayload = {
   currency?: string;
   financial_status?: string;
   cancelled_at?: string | null;
+  cancelledAt?: string | null;
   total_weight?: number;
   current_total_price_set?: MoneySet;
   total_price_set?: MoneySet;
@@ -247,7 +248,15 @@ export function resolveOrderWeightKg(order: ShopifyOrderPayload) {
   return Math.max(grams / 1000, 0.1);
 }
 
+export function assertOrderCanShip(order: ShopifyOrderPayload) {
+  if (order.cancelled_at || order.cancelledAt)
+    throw new Error(
+      "Cancelled orders cannot receive an AWB. Verify payment and order status.",
+    );
+}
+
 export function resolveCodValue(order: ShopifyOrderPayload) {
+  assertOrderCanShip(order);
   const cod = (order.payment_gateway_names || []).some((gateway) =>
     /\b(cod|cash[ _-]*on[ _-]*delivery|ramburs)\b/i.test(gateway.trim()),
   );

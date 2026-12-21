@@ -9,7 +9,10 @@ import {
   validateCourierList,
 } from "../lib/courier-routing";
 import prisma from "../db.server";
-import type { ShopifyOrderPayload } from "./payload-builders.server";
+import {
+  assertOrderCanShip,
+  type ShopifyOrderPayload,
+} from "./payload-builders.server";
 import type { AdminGraphql } from "./shopify-admin.server";
 import {
   createCourierProvider,
@@ -49,6 +52,7 @@ export async function generateAwbForRecord(input: {
         "Order payload is missing. Re-sync before AWB generation.",
       );
     const order = JSON.parse(orderPayload) as ShopifyOrderPayload;
+    assertOrderCanShip(order);
     if (!supportsCourier(awb.courier))
       throw new Error("Order shipping method is not supported.");
     const plan =
