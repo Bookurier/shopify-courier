@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { authenticate } from "../shopify.server";
 import {
@@ -95,27 +95,19 @@ export default function Settings() {
   const navigation = useNavigation();
   const isSaving = navigation.state === "submitting";
   const errors = actionData?.ok === false ? actionData.errors || [] : [];
+  const feedbackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (actionData) {
+      feedbackRef.current?.scrollIntoView({ block: "center" });
+      feedbackRef.current?.focus({ preventScroll: true });
+    }
+  }, [actionData]);
 
   return (
     <s-page heading="Courier settings">
       <Form method="post">
         <div style={pageContentStyle}>
-          {errors.length > 0 && (
-            <s-section heading="Fix these settings">
-              <s-unordered-list>
-                {errors.map((error) => (
-                  <s-list-item key={error}>{error}</s-list-item>
-                ))}
-              </s-unordered-list>
-            </s-section>
-          )}
-
-          {actionData?.ok === true && (
-            <s-section heading="Saved">
-              <s-paragraph>{actionData.message}</s-paragraph>
-            </s-section>
-          )}
-
           <s-section heading="Bookurier">
             <div style={sectionContentStyle}>
               <label style={checkboxStyle}>
@@ -326,6 +318,30 @@ Eligible checkout / Shopify Plus
               </div>
             </div>
           </s-section>
+
+          {actionData && (
+            <div
+              ref={feedbackRef}
+              tabIndex={-1}
+              role={actionData.ok ? "status" : "alert"}
+            >
+              {errors.length > 0 && (
+                <s-section heading="Fix these settings">
+                  <s-unordered-list>
+                    {errors.map((error) => (
+                      <s-list-item key={error}>{error}</s-list-item>
+                    ))}
+                  </s-unordered-list>
+                </s-section>
+              )}
+
+              {actionData?.ok === true && (
+                <s-section heading="Saved">
+                  <s-paragraph>{actionData.message}</s-paragraph>
+                </s-section>
+              )}
+            </div>
+          )}
 
           <div style={buttonRowStyle}>
             <button type="submit" name="intent" value="save" style={buttonStyle}>
