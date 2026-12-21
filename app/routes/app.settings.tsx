@@ -41,10 +41,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     where: { shop: session.shop, isActive: true },
   });
 
-  const { bookurierPassword, samedayPassword, dpdPassword, ...publicSettings } =
-    settings;
+  const {
+    bookurierPassword,
+    samedayPassword,
+    dpdPassword,
+    fanPassword,
+    ...publicSettings
+  } = settings;
   return {
     settings: publicSettings,
+    hasFanPassword: Boolean(fanPassword),
     hasDpdPassword: Boolean(dpdPassword),
     hasBookurierPassword: Boolean(bookurierPassword),
     hasSamedayPassword: Boolean(samedayPassword),
@@ -129,6 +135,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Settings() {
   const {
     settings,
+    hasFanPassword,
     hasDpdPassword,
     hasBookurierPassword,
     hasSamedayPassword,
@@ -326,6 +333,54 @@ export default function Settings() {
             </div>
           </s-section>
 
+          <s-section heading="FAN Courier">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="fanPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="fanEnabled"
+                  defaultChecked={settings.fanEnabled}
+                />
+                Enable FAN Courier
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API username"
+                  name="fanUsername"
+                  defaultValue={settings.fanUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="fanPassword"
+                  type="password"
+                  placeholder={
+                    hasFanPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
+                <Field
+                  label="Client ID"
+                  name="fanClientId"
+                  defaultValue={settings.fanClientId}
+                />
+                <Field
+                  label="Parcel length (cm)"
+                  name="fanLength"
+                  defaultValue={settings.fanLength}
+                />
+                <Field
+                  label="Parcel width (cm)"
+                  name="fanWidth"
+                  defaultValue={settings.fanWidth}
+                />
+                <Field
+                  label="Parcel height (cm)"
+                  name="fanHeight"
+                  defaultValue={settings.fanHeight}
+                />
+              </div>
+            </div>
+          </s-section>
           <s-section heading="SameDay data sync">
             <div style={statusGridStyle}>
               <StatusBox

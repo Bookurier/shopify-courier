@@ -1,3 +1,4 @@
+import { fanDimensions } from "./couriers/fan/request";
 import { validateRouting } from "../lib/courier-routing";
 import prisma from "../db.server";
 import {
@@ -8,6 +9,14 @@ import {
 } from "../lib/bookurier.constants";
 
 export type SettingsInput = {
+  fanEnabled?: boolean;
+  fanUsername?: string;
+  fanPassword?: string;
+  fanClientId?: string;
+  fanLength?: string;
+  fanWidth?: string;
+  fanHeight?: string;
+
   dpdEnabled?: boolean;
   dpdUsername?: string;
   dpdPassword?: string;
@@ -44,6 +53,17 @@ export async function getOrCreateSettings(shop: string) {
 
 export async function saveSettings(shop: string, input: SettingsInput) {
   const current = await getOrCreateSettings(shop);
+  const fan = {
+    fanEnabled: input.fanEnabled ?? current.fanEnabled,
+    fanUsername: input.fanUsername?.trim() ?? current.fanUsername,
+    fanPassword: input.fanPassword?.trim()
+      ? input.fanPassword
+      : current.fanPassword,
+    fanClientId: input.fanClientId?.trim() ?? current.fanClientId,
+    fanLength: input.fanLength?.trim() ?? current.fanLength,
+    fanWidth: input.fanWidth?.trim() ?? current.fanWidth,
+    fanHeight: input.fanHeight?.trim() ?? current.fanHeight,
+  };
   const dpdEnabled = input.dpdEnabled ?? current.dpdEnabled;
   const dpdUsername = input.dpdUsername?.trim() ?? current.dpdUsername;
   const dpdPassword = input.dpdPassword?.trim()
@@ -63,6 +83,24 @@ export async function saveSettings(shop: string, input: SettingsInput) {
 
   if (dpdEnabled && (!dpdUsername || !dpdPassword))
     errors.push("DPD API username and password are required.");
+  if (fan.fanEnabled) {
+    if (
+      !fan.fanUsername ||
+      !fan.fanPassword ||
+      !Number.isInteger(Number(fan.fanClientId)) ||
+      Number(fan.fanClientId) <= 0
+    )
+      errors.push(
+        "FAN Courier credentials and a positive client ID are required.",
+      );
+    try {
+      fanDimensions(fan);
+    } catch (error) {
+      errors.push(
+        error instanceof Error ? error.message : "Invalid FAN dimensions.",
+      );
+    }
+  }
   if (errors.length > 0) {
     return { ok: false as const, errors };
   }
@@ -70,6 +108,7 @@ export async function saveSettings(shop: string, input: SettingsInput) {
   const settings = await prisma.shopSettings.update({
     where: { shop },
     data: {
+      ...fan,
       dpdEnabled,
       dpdUsername,
       dpdPassword,
@@ -110,6 +149,28 @@ export async function saveSettings(shop: string, input: SettingsInput) {
 
 export function settingsFromForm(formData: FormData): SettingsInput {
   return {
+    fanEnabled: formData.has("fanPresent")
+      ? formData.get("fanEnabled") === "on"
+      : undefined,
+    fanUsername: formData.has("fanPresent")
+      ? stringValue(formData, "fanUsername")
+      : undefined,
+    fanPassword: formData.has("fanPresent")
+      ? stringValue(formData, "fanPassword")
+      : undefined,
+    fanClientId: formData.has("fanPresent")
+      ? stringValue(formData, "fanClientId")
+      : undefined,
+    fanLength: formData.has("fanPresent")
+      ? stringValue(formData, "fanLength")
+      : undefined,
+    fanWidth: formData.has("fanPresent")
+      ? stringValue(formData, "fanWidth")
+      : undefined,
+    fanHeight: formData.has("fanPresent")
+      ? stringValue(formData, "fanHeight")
+      : undefined,
+
     dpdEnabled: formData.has("dpdPresent")
       ? formData.get("dpdEnabled") === "on"
       : undefined,

@@ -34,6 +34,13 @@ model Session {
 }
 
 model ShopSettings {
+  fanEnabled Boolean @default(false)
+  fanUsername String?
+  fanPassword String?
+  fanClientId String @default("")
+  fanLength String @default("")
+  fanWidth String @default("")
+  fanHeight String @default("")
   dpdEnabled Boolean @default(false)
   dpdUsername String?
   dpdPassword String?

@@ -1,0 +1,7 @@
+ALTER TABLE "ShopSettings" ADD COLUMN "fanEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "ShopSettings" ADD COLUMN "fanUsername" TEXT;
+ALTER TABLE "ShopSettings" ADD COLUMN "fanPassword" TEXT;
+ALTER TABLE "ShopSettings" ADD COLUMN "fanClientId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "fanLength" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "fanWidth" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "ShopSettings" ADD COLUMN "fanHeight" TEXT NOT NULL DEFAULT '';
