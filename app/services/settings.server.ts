@@ -15,6 +15,7 @@ export type SettingsInput = {
   bookurierPickupPoint: string;
   bookurierDefaultService: string;
   samedayEnabled: boolean;
+  samedayAddressEnabled?: boolean;
   samedayEnvironment: string;
   samedayUsername: string;
   samedayPassword: string;
@@ -40,10 +41,17 @@ export async function getOrCreateSettings(shop: string) {
 
 export async function saveSettings(shop: string, input: SettingsInput) {
   const current = await getOrCreateSettings(shop);
-  const errors = validateSettings(input, {
-    bookurierPassword: current.bookurierPassword,
-    samedayPassword: current.samedayPassword,
-  });
+  const errors = validateSettings(
+    {
+      ...input,
+      samedayAddressEnabled:
+        input.samedayAddressEnabled ?? current.samedayAddressEnabled,
+    },
+    {
+      bookurierPassword: current.bookurierPassword,
+      samedayPassword: current.samedayPassword,
+    },
+  );
 
   if (errors.length > 0) {
     return { ok: false as const, errors };
@@ -62,6 +70,8 @@ export async function saveSettings(shop: string, input: SettingsInput) {
       bookurierPickupPoint: input.bookurierPickupPoint.trim(),
       bookurierDefaultService: input.bookurierDefaultService,
       samedayEnabled: input.samedayEnabled,
+      samedayAddressEnabled:
+        input.samedayAddressEnabled ?? current.samedayAddressEnabled,
       samedayEnvironment: normalizeSamedayEnvironment(input.samedayEnvironment),
       samedayUsername: input.samedayUsername.trim(),
       samedayPassword:
@@ -95,6 +105,9 @@ export function settingsFromForm(formData: FormData): SettingsInput {
     bookurierDefaultService:
       stringValue(formData, "bookurierDefaultService") || "9",
     samedayEnabled: formData.get("samedayEnabled") === "on",
+    samedayAddressEnabled: formData.has("samedayAddressPresent")
+      ? formData.get("samedayAddressEnabled") === "on"
+      : undefined,
     samedayEnvironment: stringValue(formData, "samedayEnvironment") || "prod",
     samedayUsername: stringValue(formData, "samedayUsername"),
     samedayPassword: stringValue(formData, "samedayPassword"),
@@ -156,7 +169,8 @@ function validateSettings(
         "SameDay Locker requires checkout UI extension access on an eligible store or Shopify Plus store.",
       );
     }
-
+  }
+  if (input.samedayEnabled || input.samedayAddressEnabled) {
     if (input.samedayUsername.trim() === "") {
       errors.push("SameDay API username is required when SameDay is enabled.");
     }

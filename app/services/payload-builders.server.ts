@@ -1,3 +1,4 @@
+import { ROMANIAN_COUNTIES } from "../lib/courier-routing";
 import type { SamedayLocker } from "@prisma/client";
 
 export type ShopifyOrderPayload = {
@@ -29,7 +30,9 @@ export type ShopifyOrderPayload = {
   }>;
 };
 
-type MoneySet = { presentment_money?: { amount?: string | number; currency_code?: string } };
+type MoneySet = {
+  presentment_money?: { amount?: string | number; currency_code?: string };
+};
 
 export type ShopifyAddress = {
   first_name?: string;
@@ -78,7 +81,10 @@ export function buildBookurierPayload(
     throw new Error("Delivery street is missing.");
   }
 
-  const splitAddress = resolveAddress(streetInput, String(address.address2 || ""));
+  const splitAddress = resolveAddress(
+    streetInput,
+    String(address.address2 || ""),
+  );
   const orderId = resolveReadableOrderId(order);
 
   return {
@@ -163,13 +169,20 @@ export function buildSamedayPayload(
 }
 
 export function resolveReadableOrderId(order: ShopifyOrderPayload) {
-  return String(order.id || order.admin_graphql_api_id || order.name || "").replace(/\D+/g, "") || "0";
+  return (
+    String(order.id || order.admin_graphql_api_id || order.name || "").replace(
+      /\D+/g,
+      "",
+    ) || "0"
+  );
 }
 
-function resolveRecipientName(order: ShopifyOrderPayload, address?: ShopifyAddress | null) {
+function resolveRecipientName(
+  order: ShopifyOrderPayload,
+  address?: ShopifyAddress | null,
+) {
   const addressName = String(
-    address?.name ||
-      `${address?.first_name || ""} ${address?.last_name || ""}`,
+    address?.name || `${address?.first_name || ""} ${address?.last_name || ""}`,
   ).trim();
   const customerName = String(
     `${order.customer?.first_name || ""} ${order.customer?.last_name || ""}`,
@@ -178,7 +191,10 @@ function resolveRecipientName(order: ShopifyOrderPayload, address?: ShopifyAddre
   return addressName || customerName || "Client";
 }
 
-function resolvePhone(order: ShopifyOrderPayload, address?: ShopifyAddress | null) {
+function resolvePhone(
+  order: ShopifyOrderPayload,
+  address?: ShopifyAddress | null,
+) {
   const phone = String(
     address?.phone ||
       order.phone ||
@@ -208,13 +224,19 @@ function resolveAddress(address1: string, address2: string) {
 export function resolveOrderWeightKg(order: ShopifyOrderPayload) {
   if (order.total_weight != null) {
     const grams = Number(order.total_weight);
-    if (!Number.isFinite(grams) || grams < 0) throw new Error("Order weight is invalid.");
+    if (!Number.isFinite(grams) || grams < 0)
+      throw new Error("Order weight is invalid.");
     return Math.max(grams / 1000, 0.1);
   }
   const grams = (order.line_items || []).reduce((total, line) => {
     const weight = Number(line.grams ?? 0);
     const quantity = Number(line.quantity ?? 1);
-    if (!Number.isFinite(weight) || weight < 0 || !Number.isFinite(quantity) || quantity < 0) {
+    if (
+      !Number.isFinite(weight) ||
+      weight < 0 ||
+      !Number.isFinite(quantity) ||
+      quantity < 0
+    ) {
       throw new Error("Order weight or quantity is invalid.");
     }
     return total + weight * quantity;
@@ -231,16 +253,28 @@ export function resolveCodValue(order: ShopifyOrderPayload) {
   if (!cod) return 0;
   // A manually marked-paid COD order is indistinguishable from a collected payment.
   // Never infer that its original total is still owed to the courier.
-  if (order.cancelled_at || order.refunds?.length || String(order.financial_status || "").toLowerCase() !== "pending") {
-    throw new Error("COD collection requires an unpaid pending order without refunds. Verify payment before creating the AWB.");
+  if (
+    order.cancelled_at ||
+    order.refunds?.length ||
+    String(order.financial_status || "").toLowerCase() !== "pending"
+  ) {
+    throw new Error(
+      "COD collection requires an unpaid pending order without refunds. Verify payment before creating the AWB.",
+    );
   }
-  const money = (order.current_total_price_set || order.total_price_set)?.presentment_money;
+  const money = (order.current_total_price_set || order.total_price_set)
+    ?.presentment_money;
   const amount = money ? money.amount : order.total_price;
-  const currency = String(money ? money.currency_code || "" : order.currency || "").toUpperCase();
-  if (currency !== "RON") throw new Error("COD requires an order amount in RON.");
-  if (amount === undefined || amount === null || String(amount).trim() === "") throw new Error("COD amount is missing.");
+  const currency = String(
+    money ? money.currency_code || "" : order.currency || "",
+  ).toUpperCase();
+  if (currency !== "RON")
+    throw new Error("COD requires an order amount in RON.");
+  if (amount === undefined || amount === null || String(amount).trim() === "")
+    throw new Error("COD amount is missing.");
   const value = Number(amount);
-  if (!Number.isFinite(value) || value < 0) throw new Error("COD amount is invalid.");
+  if (!Number.isFinite(value) || value < 0)
+    throw new Error("COD amount is invalid.");
   return value;
 }
 
@@ -249,5 +283,67 @@ function formatNumber(value: number) {
 }
 
 function timestamp() {
-  return new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+  return new Date()
+    .toISOString()
+    .replace(/[^0-9]/g, "")
+    .slice(0, 14);
+}
+
+export function buildSamedayAddressPayload(
+  order: ShopifyOrderPayload,
+  settings: { samedayPickupPoint: string | null; samedayPackageType: string },
+  serviceId: number,
+) {
+  const address = order.shipping_address;
+  if (!address || address.country_code?.toUpperCase() !== "RO")
+    throw new Error(
+      "Sameday address delivery supports Romanian destinations only.",
+    );
+  const county =
+    ROMANIAN_COUNTIES[String(address.province_code || "").toUpperCase()];
+  if (!county) throw new Error("Delivery county is missing or invalid.");
+  const name = String(
+    address.name || `${address.first_name || ""} ${address.last_name || ""}`,
+  ).trim();
+  const phone = resolvePhone(order, address);
+  const city = String(address.city || "").trim();
+  const street = [address.address1, address.address2]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  if (!name || !phone || !city || !street)
+    throw new Error("Delivery name, phone, locality and address are required.");
+  const pickupPoint = Number(settings.samedayPickupPoint);
+  if (!Number.isInteger(pickupPoint) || pickupPoint <= 0)
+    throw new Error("SameDay pickup point is missing.");
+  const packageType = Number(settings.samedayPackageType);
+  if (![0, 1, 2].includes(packageType))
+    throw new Error("SameDay package type is invalid.");
+  const weight = resolveOrderWeightKg(order);
+  const orderId = resolveReadableOrderId(order);
+  return {
+    pickupPoint,
+    packageType,
+    packageNumber: 1,
+    packageWeight: weight,
+    service: serviceId,
+    awbPayment: 1,
+    cashOnDelivery: resolveCodValue(order),
+    cashOnDeliveryReturns: 0,
+    insuredValue: 0,
+    thirdPartyPickup: 0,
+    awbRecipient: {
+      name,
+      phoneNumber: phone,
+      personType: 0,
+      postalCode: String(address.zip || ""),
+      cityString: city,
+      countyString: county,
+      address: street,
+      email: String(order.email || order.customer?.email || ""),
+    },
+    observation: `Order ${order.name || orderId}`,
+    clientInternalReference: `SHOPIFY-${orderId}-${timestamp()}`,
+    parcels: [{ weight }],
+  };
 }

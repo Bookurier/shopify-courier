@@ -1,3 +1,4 @@
+import { SamedayProvider } from "./sameday.server";
 import type { ShopSettings } from "@prisma/client";
 import {
   COURIER_BOOKURIER,
@@ -9,6 +10,7 @@ import type { CourierProvider } from "./types";
 
 type ProviderFactory = (settings: ShopSettings) => CourierProvider;
 const providers = new Map<string, ProviderFactory>([
+  ["sameday", (settings) => new SamedayProvider(settings)],
   [COURIER_BOOKURIER, (settings) => new BookurierProvider(settings)],
   [COURIER_SAMEDAY_LOCKER, (settings) => new SamedayLockerProvider(settings)],
 ]);

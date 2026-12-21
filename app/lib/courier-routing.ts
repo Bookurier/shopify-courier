@@ -1,6 +1,7 @@
 // Address providers only. Locker delivery is never routed through these lists.
 export const ADDRESS_COURIERS: Record<string, string> = {
   bookurier: "Bookurier",
+  sameday: "Sameday",
 };
 
 // Romanian ISO 3166-2 subdivisions, using Shopify's country-scoped province codes.

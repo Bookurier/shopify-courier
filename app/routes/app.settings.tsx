@@ -204,8 +204,17 @@ export default function Settings() {
             </div>
           </s-section>
 
-          <s-section heading="SameDay Locker">
+          <s-section heading="SameDay">
             <div style={sectionContentStyle}>
+              <input type="hidden" name="samedayAddressPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  name="samedayAddressEnabled"
+                  type="checkbox"
+                  defaultChecked={settings.samedayAddressEnabled}
+                />
+                Enable Sameday address delivery
+              </label>
               <label style={checkboxStyle}>
                 <input
                   name="samedayEnabled"

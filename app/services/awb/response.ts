@@ -12,6 +12,19 @@ export function extractTrackingStatus(
     }
   }
 
+  const expedition = response.expeditionStatus;
+  if (
+    expedition &&
+    typeof expedition === "object" &&
+    !Array.isArray(expedition)
+  ) {
+    const fields = expedition as Record<string, unknown>;
+    for (const key of ["statusLabel", "status"]) {
+      const value = fields[key];
+      if (typeof value === "string" && value.trim()) return value;
+    }
+  }
+
   if (Array.isArray(response.history) && response.history.length > 0) {
     return String(response.history[response.history.length - 1]?.status || "");
   }

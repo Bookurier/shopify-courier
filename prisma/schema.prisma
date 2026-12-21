@@ -34,6 +34,7 @@ model Session {
 }
 
 model ShopSettings {
+  samedayAddressEnabled Boolean @default(false)
   defaultCouriers String @default("[\"bookurier\"]")
   courierRules String @default("[]")
   id                      String    @id @default(cuid())
