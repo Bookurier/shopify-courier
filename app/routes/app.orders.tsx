@@ -262,7 +262,7 @@ function getFilename(contentDisposition: string | null) {
 
 const rowStyle = {
   display: "grid",
-  gridTemplateColumns: "minmax(180px, 1fr) minmax(150px, .8fr) minmax(220px, 1.2fr) minmax(220px, 1fr)",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
   gap: 12,
   alignItems: "center",
   border: "1px solid #dcdfe4",
