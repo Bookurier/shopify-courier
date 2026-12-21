@@ -1,3 +1,4 @@
+import { validateDragonOptions } from "./couriers/dragon/request";
 import { validateGlsPickup } from "./couriers/gls/request";
 import { fanDimensions } from "./couriers/fan/request";
 import { validateRouting } from "../lib/courier-routing";
@@ -10,6 +11,10 @@ import {
 } from "../lib/bookurier.constants";
 
 export type SettingsInput = {
+  dragonEnabled?: boolean;
+  dragonApiKey?: string;
+  dragonBranchId?: string;
+  dragonCodPaymentType?: string;
   glsEnabled?: boolean;
   glsUsername?: string;
   glsPassword?: string;
@@ -65,6 +70,15 @@ export async function getOrCreateSettings(shop: string) {
 
 export async function saveSettings(shop: string, input: SettingsInput) {
   const current = await getOrCreateSettings(shop);
+  const dragon = {
+    dragonEnabled: input.dragonEnabled ?? current.dragonEnabled,
+    dragonApiKey: input.dragonApiKey?.trim()
+      ? input.dragonApiKey.trim()
+      : current.dragonApiKey,
+    dragonBranchId: input.dragonBranchId?.trim() ?? current.dragonBranchId,
+    dragonCodPaymentType:
+      input.dragonCodPaymentType?.trim() ?? current.dragonCodPaymentType,
+  };
   const gls = {
     glsEnabled: input.glsEnabled ?? current.glsEnabled,
     glsUsername: input.glsUsername?.trim() ?? current.glsUsername,
@@ -141,6 +155,17 @@ export async function saveSettings(shop: string, input: SettingsInput) {
       );
     }
   }
+  if (dragon.dragonEnabled) {
+    if (!dragon.dragonApiKey || /[\r\n]/.test(dragon.dragonApiKey))
+      errors.push("A valid Dragon API key is required.");
+    try {
+      validateDragonOptions(dragon);
+    } catch (error) {
+      errors.push(
+        error instanceof Error ? error.message : "Invalid Dragon settings.",
+      );
+    }
+  }
   if (errors.length > 0) {
     return { ok: false as const, errors };
   }
@@ -148,6 +173,7 @@ export async function saveSettings(shop: string, input: SettingsInput) {
   const settings = await prisma.shopSettings.update({
     where: { shop },
     data: {
+      ...dragon,
       ...gls,
       ...fan,
       dpdEnabled,
@@ -190,6 +216,18 @@ export async function saveSettings(shop: string, input: SettingsInput) {
 
 export function settingsFromForm(formData: FormData): SettingsInput {
   return {
+    dragonEnabled: formData.has("dragonPresent")
+      ? formData.get("dragonEnabled") === "on"
+      : undefined,
+    dragonApiKey: formData.has("dragonPresent")
+      ? stringValue(formData, "dragonApiKey")
+      : undefined,
+    dragonBranchId: formData.has("dragonPresent")
+      ? stringValue(formData, "dragonBranchId")
+      : undefined,
+    dragonCodPaymentType: formData.has("dragonPresent")
+      ? stringValue(formData, "dragonCodPaymentType")
+      : undefined,
     glsEnabled: formData.has("glsPresent")
       ? formData.get("glsEnabled") === "on"
       : undefined,

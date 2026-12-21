@@ -1,3 +1,4 @@
+import { DragonProvider } from "./dragon.server";
 import { GlsProvider } from "./gls.server";
 import { FanProvider } from "./fan.server";
 import { DpdProvider } from "./dpd.server";
@@ -13,6 +14,7 @@ import type { CourierProvider } from "./types";
 
 type ProviderFactory = (settings: ShopSettings) => CourierProvider;
 const providers = new Map<string, ProviderFactory>([
+  ["dragon", (settings) => new DragonProvider(settings)],
   ["gls", (settings) => new GlsProvider(settings)],
   ["fan", (settings) => new FanProvider(settings)],
   ["dpd", (settings) => new DpdProvider(settings)],

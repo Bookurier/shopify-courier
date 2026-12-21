@@ -46,11 +46,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     samedayPassword,
     dpdPassword,
     fanPassword,
+    dragonApiKey,
     glsPassword,
     ...publicSettings
   } = settings;
   return {
     settings: publicSettings,
+    hasDragonApiKey: Boolean(dragonApiKey),
     hasGlsPassword: Boolean(glsPassword),
     hasFanPassword: Boolean(fanPassword),
     hasDpdPassword: Boolean(dpdPassword),
@@ -137,6 +139,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Settings() {
   const {
     settings,
+    hasDragonApiKey,
     hasGlsPassword,
     hasFanPassword,
     hasDpdPassword,
@@ -451,6 +454,52 @@ export default function Settings() {
                   defaultValue={settings.glsPickupPhone}
                 />
               </div>
+            </div>
+          </s-section>
+          <s-section heading="Dragon Star Curier">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="dragonPresent" value="1" />
+              <label>
+                <input
+                  type="checkbox"
+                  name="dragonEnabled"
+                  defaultChecked={settings.dragonEnabled}
+                />{" "}
+                Enable Dragon Star Curier
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API key"
+                  name="dragonApiKey"
+                  type="password"
+                  placeholder={
+                    hasDragonApiKey ? "Leave blank to keep current key" : ""
+                  }
+                />
+                <Field
+                  label="Sender branch ID (optional)"
+                  name="dragonBranchId"
+                  defaultValue={settings.dragonBranchId}
+                />
+                <label>
+                  Cash on delivery payment type
+                  <select
+                    name="dragonCodPaymentType"
+                    defaultValue={settings.dragonCodPaymentType}
+                    style={inputStyle}
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="bankOrder">Bank order</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="account">Account</option>
+                  </select>
+                </label>
+              </div>
+              <p>
+                Create the API key in myDSC: Settings → API access, after
+                enabling two-factor authentication. Authorize your server
+                public IP.
+              </p>
             </div>
           </s-section>
           <s-section heading="SameDay data sync">

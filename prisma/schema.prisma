@@ -34,6 +34,10 @@ model Session {
 }
 
 model ShopSettings {
+  dragonEnabled Boolean @default(false)
+  dragonApiKey String?
+  dragonBranchId String @default("")
+  dragonCodPaymentType String @default("cash")
   glsEnabled Boolean @default(false)
   glsUsername String?
   glsPassword String?
