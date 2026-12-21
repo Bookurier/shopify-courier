@@ -8,6 +8,12 @@ export type ShopifyOrderPayload = {
   phone?: string;
   total_price?: string | number;
   currency?: string;
+  financial_status?: string;
+  cancelled_at?: string | null;
+  total_weight?: number;
+  current_total_price_set?: MoneySet;
+  total_price_set?: MoneySet;
+  refunds?: unknown[];
   payment_gateway_names?: string[];
   shipping_address?: ShopifyAddress | null;
   billing_address?: ShopifyAddress | null;
@@ -23,7 +29,9 @@ export type ShopifyOrderPayload = {
   }>;
 };
 
-type ShopifyAddress = {
+type MoneySet = { presentment_money?: { amount?: string | number; currency_code?: string } };
+
+export type ShopifyAddress = {
   first_name?: string;
   last_name?: string;
   name?: string;
@@ -50,7 +58,7 @@ export function buildBookurierPayload(
     throw new Error("Bookurier default pickup point is missing.");
   }
 
-  const address = order.shipping_address || order.billing_address;
+  const address = order.shipping_address;
   if (!address) {
     throw new Error("Delivery address is missing.");
   }
@@ -115,7 +123,7 @@ export function buildSamedayPayload(
     throw new Error("SameDay pickup point is missing.");
   }
 
-  const phone = resolvePhone(order, order.shipping_address || order.billing_address || undefined);
+  const phone = resolvePhone(order, order.shipping_address || undefined);
   if (!phone) {
     throw new Error("Recipient phone is missing.");
   }
@@ -139,7 +147,7 @@ export function buildSamedayPayload(
     thirdPartyPickup: 0,
     lockerLastMile: Number(locker.lockerId),
     awbRecipient: {
-      name: resolveRecipientName(order, order.shipping_address || order.billing_address || undefined),
+      name: resolveRecipientName(order, order.shipping_address || undefined),
       phoneNumber: phone,
       personType: 0,
       postalCode: locker.postalCode || "",
@@ -197,21 +205,43 @@ function resolveAddress(address1: string, address2: string) {
   return { street, number };
 }
 
-function resolveOrderWeightKg(order: ShopifyOrderPayload) {
+export function resolveOrderWeightKg(order: ShopifyOrderPayload) {
+  if (order.total_weight != null) {
+    const grams = Number(order.total_weight);
+    if (!Number.isFinite(grams) || grams < 0) throw new Error("Order weight is invalid.");
+    return Math.max(grams / 1000, 0.1);
+  }
   const grams = (order.line_items || []).reduce((total, line) => {
-    return total + Number(line.grams || 0) * Number(line.quantity || 1);
+    const weight = Number(line.grams ?? 0);
+    const quantity = Number(line.quantity ?? 1);
+    if (!Number.isFinite(weight) || weight < 0 || !Number.isFinite(quantity) || quantity < 0) {
+      throw new Error("Order weight or quantity is invalid.");
+    }
+    return total + weight * quantity;
   }, 0);
 
+  if (!Number.isFinite(grams)) throw new Error("Order weight is invalid.");
   return Math.max(grams / 1000, 0.1);
 }
 
-function resolveCodValue(order: ShopifyOrderPayload) {
-  const haystack = JSON.stringify(order.payment_gateway_names || []).toLowerCase();
-  const cod = ["cod", "cash on delivery", "cash_on_delivery", "cashondelivery", "ramburs"].some(
-    (needle) => haystack.includes(needle),
+export function resolveCodValue(order: ShopifyOrderPayload) {
+  const cod = (order.payment_gateway_names || []).some((gateway) =>
+    /\b(cod|cash[ _-]*on[ _-]*delivery|ramburs)\b/i.test(gateway.trim()),
   );
-
-  return cod ? Number(order.total_price || 0) : 0;
+  if (!cod) return 0;
+  // A manually marked-paid COD order is indistinguishable from a collected payment.
+  // Never infer that its original total is still owed to the courier.
+  if (order.cancelled_at || order.refunds?.length || String(order.financial_status || "").toLowerCase() !== "pending") {
+    throw new Error("COD collection requires an unpaid pending order without refunds. Verify payment before creating the AWB.");
+  }
+  const money = (order.current_total_price_set || order.total_price_set)?.presentment_money;
+  const amount = money ? money.amount : order.total_price;
+  const currency = String(money ? money.currency_code || "" : order.currency || "").toUpperCase();
+  if (currency !== "RON") throw new Error("COD requires an order amount in RON.");
+  if (amount === undefined || amount === null || String(amount).trim() === "") throw new Error("COD amount is missing.");
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value < 0) throw new Error("COD amount is invalid.");
+  return value;
 }
 
 function formatNumber(value: number) {

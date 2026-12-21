@@ -37,6 +37,10 @@ export async function syncRecentOrdersFromShopify(
         key
         value
       }
+      cancelledAt
+      currentTotalWeight
+      currentTotalPriceSet { presentmentMoney { amount currencyCode } }
+      refunds { id }
       totalPriceSet {
         shopMoney {
           amount
@@ -119,6 +123,10 @@ export async function syncOrderFromShopify(
           key
           value
         }
+        cancelledAt
+        currentTotalWeight
+        currentTotalPriceSet { presentmentMoney { amount currencyCode } }
+        refunds { id }
         totalPriceSet {
           shopMoney {
             amount
@@ -310,10 +318,14 @@ async function adminGraphql<T>(
   return json.data as T;
 }
 
-function normalizeGraphqlOrder(order: GraphqlOrder): ShopifyOrderLike & {
+export function normalizeGraphqlOrder(order: GraphqlOrder): ShopifyOrderLike & {
   email?: string;
   phone?: string;
   total_price?: string;
+  cancelled_at?: string | null;
+  total_weight?: number;
+  refunds?: unknown[];
+  current_total_price_set?: { presentment_money?: { amount?: string; currency_code?: string } };
   currency?: string;
   payment_gateway_names?: string[];
   billing_address?: ShopifyOrderLike["shipping_address"];
@@ -327,6 +339,13 @@ function normalizeGraphqlOrder(order: GraphqlOrder): ShopifyOrderLike & {
     displayFinancialStatus: order.displayFinancialStatus || "",
     email: order.email || "",
     phone: order.phone || "",
+    cancelled_at: order.cancelledAt,
+    total_weight: order.currentTotalWeight == null ? undefined : Number(order.currentTotalWeight),
+    refunds: order.refunds || [],
+    current_total_price_set: order.currentTotalPriceSet ? { presentment_money: {
+      amount: order.currentTotalPriceSet.presentmentMoney?.amount,
+      currency_code: order.currentTotalPriceSet.presentmentMoney?.currencyCode,
+    } } : undefined,
     total_price: order.totalPriceSet?.shopMoney?.amount || "0",
     currency: String(order.totalPriceSet?.shopMoney?.currencyCode || ""),
     payment_gateway_names: order.paymentGatewayNames || [],
@@ -400,6 +419,10 @@ type GraphqlOrder = {
   note?: string | null;
   tags?: string[];
   customAttributes?: Array<{ key: string; value: string }>;
+  cancelledAt?: string | null;
+  currentTotalWeight?: string | number;
+  refunds?: Array<{ id: string }>;
+  currentTotalPriceSet?: { presentmentMoney?: { amount?: string; currencyCode?: string } };
   totalPriceSet?: { shopMoney?: { amount?: string; currencyCode?: string } };
   paymentGatewayNames?: string[];
   shippingAddress?: GraphqlAddress | null;
