@@ -1,4 +1,13 @@
-import { readRouting, resolveCourierPlan } from "../lib/courier-routing";
+import {
+  creationFailureKind,
+  courierErrorMessage,
+  redactCourierValue,
+} from "./couriers/failure";
+import {
+  readRouting,
+  resolveCourierPlan,
+  validateCourierList,
+} from "../lib/courier-routing";
 import prisma from "../db.server";
 import { PANEL_STATUS_GENERATED } from "../lib/bookurier.constants";
 import type { ShopifyOrderPayload } from "./payload-builders.server";
@@ -12,9 +21,10 @@ import {
   findAwbById,
   findAwbForOrder,
   claimCreation,
+  beginPreparation,
+  finishFailure,
   releasePreparation,
   startAttempt,
-  markAttemptUncertain,
   saveCreatedAttempt,
   updateAwb,
 } from "./awb/repository.server";
@@ -28,82 +38,163 @@ export async function generateAwbForRecord(input: {
   admin?: AdminGraphql;
 }) {
   const { shop, orderId } = input;
-  await claimCreation(shop, orderId);
-  let attemptId: string | null = null;
+  const settings = await prisma.shopSettings.findUniqueOrThrow({
+    where: { shop },
+  });
+  const claimToken = await claimCreation(shop, orderId, input.trigger);
   try {
     const awb = await findAwbForOrder(shop, orderId);
     const orderPayload = awb.orderPayload || awb.requestPayload;
     if (!orderPayload)
       throw new Error(
-        "Order payload is missing. Re-sync the order before AWB generation.",
+        "Order payload is missing. Re-sync before AWB generation.",
       );
     const order = JSON.parse(orderPayload) as ShopifyOrderPayload;
     if (!supportsCourier(awb.courier))
-      throw new Error(
-        "Order shipping method is not supported by Bookurier Courier.",
-      );
-    const settings = await prisma.shopSettings.findUniqueOrThrow({
-      where: { shop },
-    });
+      throw new Error("Order shipping method is not supported.");
     const plan =
       awb.courier === "sameday_locker"
         ? [awb.courier]
-        : resolveCourierPlan(readRouting(settings), order.shipping_address);
-    const courier = plan[0];
-    const provider = createCourierProvider(courier, settings);
-    const attempts = await provider.prepare(order, awb.lockerId);
-    // Only the first service is used until a documented refusal classifier can prove absence.
-    const attempt = attempts[Symbol.iterator]().next().value;
-    if (!attempt) throw new Error("No AWB service is available.");
-    attemptId = await startAttempt(
-      shop,
-      orderId,
-      courier,
-      attempt.requestPayload,
-      input.trigger,
-      plan,
-    );
-    const result: CreatedAwb = await attempt.create();
-    if (!result.awbCode)
-      throw new Error("Courier did not return an AWB number.");
-    const saved = await saveCreatedAttempt(shop, orderId, attemptId, result);
-
-    let trackingResponse: ApiPayload | null = null;
-    let providerStatus = "AWB created";
-    if (provider.hasInitialTracking()) {
+        : awb.courierPlan
+          ? validateCourierList(JSON.parse(awb.courierPlan))
+          : resolveCourierPlan(readRouting(settings), order.shipping_address);
+    for (const courier of plan) {
+      const attemptId = await beginPreparation(
+        shop,
+        orderId,
+        claimToken,
+        courier,
+        input.trigger,
+        plan,
+      );
+      const provider = createCourierProvider(courier, settings);
+      let attempt;
       try {
-        trackingResponse = await provider.getTracking({
-          awbCode: result.awbCode,
-          responsePayload: saved.responsePayload,
-        });
-        providerStatus =
-          extractTrackingStatus(trackingResponse) || providerStatus;
-      } catch {
-        /* Creation is already durable; tracking can be refreshed separately. */
+        const candidates = await provider.prepare(order, awb.lockerId);
+        attempt = candidates[Symbol.iterator]().next().value;
+        if (!attempt) throw new Error("No AWB service is available.");
+      } catch (error) {
+        const message = courierErrorMessage(error, settings);
+        const kind =
+          creationFailureKind(error) === "refused" ? "refused" : "invalid_data";
+        await finishFailure(
+          shop,
+          orderId,
+          claimToken,
+          attemptId,
+          kind,
+          message,
+          true,
+        );
+        if (kind === "refused") continue;
+        throw new Error(message);
       }
+      await startAttempt(
+        shop,
+        orderId,
+        claimToken,
+        attemptId,
+        attempt.requestPayload,
+        input.trigger,
+      );
+      let result: CreatedAwb;
+      try {
+        result = await attempt.create();
+        if (!result.awbCode)
+          throw new Error("Courier did not return an AWB number.");
+        result = {
+          ...result,
+          response: redactCourierValue(result.response, settings) as ApiPayload,
+        };
+      } catch (error) {
+        const kind = creationFailureKind(error);
+        const message =
+          courierErrorMessage(error, settings) +
+          (kind === "uncertain"
+            ? " Verify with the courier before another attempt."
+            : "");
+        await finishFailure(
+          shop,
+          orderId,
+          claimToken,
+          attemptId,
+          kind,
+          message,
+          false,
+          {
+            response: redactCourierValue(
+              (error as { payload?: unknown })?.payload,
+              settings,
+            ),
+          },
+        );
+        if (kind === "refused") continue;
+        throw new Error(message);
+      }
+      // Persistence failures after emission must never trigger another courier.
+      let saved;
+      try {
+        saved = await saveCreatedAttempt(
+          shop,
+          orderId,
+          claimToken,
+          attemptId,
+          result,
+        );
+      } catch {
+        await finishFailure(
+          shop,
+          orderId,
+          claimToken,
+          attemptId,
+          "uncertain",
+          "AWB issued but could not be saved. Check the courier before retrying.",
+          false,
+          { awbCode: result.awbCode, response: result.response },
+        );
+        throw new Error(
+          "AWB issued but could not be saved. Check the courier before retrying.",
+        );
+      }
+      let trackingResponse: ApiPayload | null = null;
+      let providerStatus = "AWB created";
+      if (provider.hasInitialTracking())
+        try {
+          trackingResponse = redactCourierValue(
+            await provider.getTracking({
+              awbCode: result.awbCode,
+              responsePayload: saved.responsePayload,
+            }),
+            settings,
+          ) as ApiPayload;
+          providerStatus =
+            extractTrackingStatus(trackingResponse) || providerStatus;
+        } catch {
+          /* Issuance is durable; tracking can be refreshed separately. */
+        }
+      const fulfillment = await writeTrackingIfPossible({
+        admin: input.admin,
+        orderId,
+        awbCode: result.awbCode,
+        company: provider.trackingCompany,
+      });
+      return updateAwb(shop, orderId, {
+        status: providerStatus,
+        responsePayload: JSON.stringify({
+          create: result.response,
+          tracking: trackingResponse,
+          fulfillment,
+        }),
+      });
     }
-    const fulfillment = await writeTrackingIfPossible({
-      admin: input.admin,
-      orderId,
-      awbCode: result.awbCode,
-      company: provider.trackingCompany,
-    });
-    return updateAwb(shop, orderId, {
-      status: providerStatus,
-      responsePayload: JSON.stringify({
-        create: result.response,
-        tracking: trackingResponse,
-        fulfillment,
-      }),
-    });
+    throw new Error(
+      "All configured couriers refused this shipment. Review the attempt history.",
+    );
   } catch (error) {
-    if (attemptId) {
-      // Conditional update cannot turn an already persisted success back into uncertainty.
-      await markAttemptUncertain(shop, orderId, attemptId);
-    } else {
-      await releasePreparation(shop, orderId, error);
-    }
-    throw error;
+    const message = courierErrorMessage(error, settings);
+    // Owner fencing prevents an old preparation from releasing a newer claim.
+    await releasePreparation(shop, orderId, claimToken, message);
+    throw new Error(message);
   }
 }
 
@@ -116,10 +207,18 @@ export async function refreshAwbForRecord(shop: string, awbId: string) {
     where: { shop },
   });
   const provider = createCourierProvider(awb.courier, settings);
-  const trackingResponse = await provider.getTracking({
-    awbCode: awb.awbCode,
-    responsePayload: awb.responsePayload,
-  });
+  let trackingResponse: ApiPayload;
+  try {
+    trackingResponse = redactCourierValue(
+      await provider.getTracking({
+        awbCode: awb.awbCode,
+        responsePayload: awb.responsePayload,
+      }),
+      settings,
+    ) as ApiPayload;
+  } catch (error) {
+    throw new Error(courierErrorMessage(error, settings));
+  }
   return updateAwb(shop, awb.orderId, {
     status: extractTrackingStatus(trackingResponse) || awb.status,
     panelStatus: PANEL_STATUS_GENERATED,
@@ -142,8 +241,12 @@ export async function downloadLabelForRecord(shop: string, awbId: string) {
     where: { shop },
   });
   const provider = createCourierProvider(awb.courier, settings);
-  return provider.getLabel({
-    awbCode: awb.awbCode,
-    responsePayload: awb.responsePayload,
-  });
+  try {
+    return await provider.getLabel({
+      awbCode: awb.awbCode,
+      responsePayload: awb.responsePayload,
+    });
+  } catch (error) {
+    throw new Error(courierErrorMessage(error, settings));
+  }
 }

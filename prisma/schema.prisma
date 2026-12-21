@@ -166,6 +166,9 @@ model SamedayLockerSelection {
 }
 
 model CourierAwb {
+  claimToken String?
+  revision Int @default(0)
+  manualRetryRequired Boolean @default(false)
   courierPlan String?
   creationState        String    @default("idle")
   attempts             CourierAwbAttempt[]
@@ -213,6 +216,8 @@ model WebhookReceipt {
 }
 
 model CourierAwbAttempt {
+  resolvedBy String?
+  resolvedAt DateTime?
   id              String   @id @default(cuid())
   shop            String
   orderId         String

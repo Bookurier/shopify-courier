@@ -19,6 +19,11 @@ export class BookurierProvider implements CourierProvider {
   }
 
   async prepare(order: ShopifyOrderPayload): Promise<AwbCreationAttempt[]> {
+    if (!this.settings.bookurierEnabled || !this.client.isConfigured())
+      throw new Error("Bookurier is disabled or its credentials are missing.");
+    const pickup = Number(this.settings.bookurierPickupPoint);
+    if (!Number.isSafeInteger(pickup) || pickup <= 0)
+      throw new Error("Bookurier pickup point must be a positive integer.");
     const requestPayload = buildBookurierPayload(order, this.settings);
     return [
       {
@@ -52,7 +57,7 @@ export class BookurierProvider implements CourierProvider {
     return {
       filename: `bookurier-awb-${awb.awbCode}.pdf`,
       contentType: "application/pdf",
-      body: Buffer.from(content, "binary"),
+      body: content,
     };
   }
 }

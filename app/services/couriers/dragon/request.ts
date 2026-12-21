@@ -1,3 +1,4 @@
+import { CourierFailure } from "../failure";
 import { ROMANIAN_COUNTIES } from "../../../lib/courier-routing";
 import {
   resolveCodValue,
@@ -51,12 +52,18 @@ export function buildDragonRequest(
   const city = String(address.city || "").trim();
   if (!name || !street || !city)
     throw new Error("Delivery name, locality and address are required.");
+  const cod = resolveCodValue(order);
   const weight = resolveOrderWeightKg(order);
   if (weight > 9999)
-    throw new Error("Dragon parcel weight must not exceed 9999 kg.");
-  const cod = resolveCodValue(order);
+    throw new CourierFailure(
+      "Dragon parcel weight must not exceed 9999 kg.",
+      "refused",
+    );
   if (cod > 15000)
-    throw new Error("Dragon cash on delivery must not exceed 15000 RON.");
+    throw new CourierFailure(
+      "Dragon cash on delivery must not exceed 15000 RON.",
+      "refused",
+    );
   const phone = String(
     address.phone || order.phone || order.customer?.phone || "",
   ).replace(/[^0-9+]/g, "");

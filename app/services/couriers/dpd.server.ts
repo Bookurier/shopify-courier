@@ -1,3 +1,4 @@
+import { CourierFailure } from "./failure";
 import type { ShopSettings } from "@prisma/client";
 import { normalizeLocality } from "../../lib/courier-routing";
 import type { ShopifyOrderPayload } from "../payload-builders.server";
@@ -36,7 +37,21 @@ export class DpdProvider implements CourierProvider {
       throw new Error(
         "DPD locality could not be uniquely matched to the delivery county. Check the delivery address.",
       );
-    const service = (await this.client.services()).find(
+    const services = await this.client.services();
+    if (
+      services.some(
+        (item) =>
+          !item ||
+          typeof item.name !== "string" ||
+          !item.name ||
+          (typeof item.id !== "number" &&
+            (typeof item.id !== "string" || !/^[0-9]+$/.test(item.id))) ||
+          !Number.isSafeInteger(Number(item.id)) ||
+          Number(item.id) <= 0,
+      )
+    )
+      throw new Error("DPD returned an incomplete service list.");
+    const service = services.find(
       (item) =>
         String(item.name || "")
           .trim()
@@ -45,7 +60,10 @@ export class DpdProvider implements CourierProvider {
         Number(item.id) > 0,
     );
     if (!service)
-      throw new Error("DPD STANDARD is not available on this account.");
+      throw new CourierFailure(
+        "DPD STANDARD is not available on this account.",
+        "refused",
+      );
     requestPayload.recipient.address.siteId = [...matches][0];
     requestPayload.service.serviceId = Number(service.id);
     return [

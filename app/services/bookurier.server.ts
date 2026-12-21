@@ -68,7 +68,9 @@ export class BookurierClient {
       data: awbCodes,
     });
 
-    const text = await response.text();
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.subarray(0, 5).toString() === "%PDF-") return bytes;
+    const text = bytes.toString("utf8");
     if (text.trim().startsWith("{")) {
       const payload = JSON.parse(text) as Record<string, unknown>;
       if (String(payload.status || "").toLowerCase() === "error") {
@@ -80,7 +82,7 @@ export class BookurierClient {
       }
     }
 
-    return text;
+    throw new BookurierApiError("Bookurier did not return a PDF label.");
   }
 
   async getAwbHistory(awbCode: string) {
@@ -125,7 +127,7 @@ export class BookurierClient {
       return JSON.parse(text) as T;
     } catch {
       throw new BookurierApiError(
-        `Bookurier endpoint ${endpoint} did not return valid JSON.`,
+        `Bookurier endpoint ${endpoint.split("?")[0]} did not return valid JSON.`,
         response.status,
         text,
       );
@@ -139,13 +141,14 @@ export class BookurierClient {
   ) {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method,
+      signal: AbortSignal.timeout(60000),
       headers: payload ? { "Content-Type": "application/json" } : undefined,
       body: payload ? JSON.stringify(payload) : undefined,
     });
 
     if (!response.ok) {
       throw new BookurierApiError(
-        `Bookurier endpoint ${endpoint} returned HTTP ${response.status}.`,
+        `Bookurier endpoint ${endpoint.split("?")[0]} returned HTTP ${response.status}.`,
         response.status,
         await response.text(),
       );

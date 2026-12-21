@@ -1,3 +1,4 @@
+import { CourierFailure } from "./failure";
 import type { ShopSettings } from "@prisma/client";
 import { SamedayClient, extractSamedayAwbCode } from "../sameday.server";
 import {
@@ -39,6 +40,19 @@ export class SamedayProvider implements CourierProvider {
   private async resolveService() {
     for (let page = 1; page <= 100; page++) {
       const services = await this.client.getServices(page, 100);
+      if (
+        services.some(
+          (item) =>
+            !item ||
+            typeof item.serviceCode !== "string" ||
+            !item.serviceCode ||
+            (typeof item.id !== "number" &&
+              (typeof item.id !== "string" || !/^[0-9]+$/.test(item.id))) ||
+            !Number.isSafeInteger(Number(item.id)) ||
+            Number(item.id) <= 0,
+        )
+      )
+        throw new Error("SameDay returned an incomplete service list.");
       const service = services.find(
         (item) =>
           String(item.serviceCode) === "24" &&
@@ -47,8 +61,9 @@ export class SamedayProvider implements CourierProvider {
       );
       if (service) return Number(service.id);
       if (services.length < 100)
-        throw new Error(
+        throw new CourierFailure(
           "SameDay 24H address delivery is not available on this account.",
+          "refused",
         );
     }
     throw new Error("SameDay service list could not be fully loaded.");

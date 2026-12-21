@@ -184,7 +184,7 @@ export class SamedayClient {
       return data.items as T[];
     }
 
-    return [];
+    throw new SamedayApiError("SameDay returned an incomplete list response.");
   }
 
   private async requestJson<T>(
@@ -225,6 +225,7 @@ export class SamedayClient {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       ...init,
       method,
+      signal: AbortSignal.timeout(60000),
       headers,
     });
 

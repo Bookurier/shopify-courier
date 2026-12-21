@@ -1,3 +1,4 @@
+import { CourierFailure } from "../failure";
 import { parseAwbCode } from "../awb-code";
 export function parseGlsCreation(data: Record<string, unknown>) {
   const { Labels, ...response } = data;
@@ -12,6 +13,32 @@ export function parseGlsCreation(data: Record<string, unknown>) {
       pdf.subarray(0, 5).toString() === "%PDF-" ? pdf.toString("base64") : "",
   };
   const rows = data.PrintLabelsInfoList;
+  const knownValidationCodes = new Set([
+    1, 7, 8, 11, 12, 13, 14, 23, 27, 28, 29, 30, 32, 33, 34, 43, 44, 48,
+  ]);
+  const errors = data.PrintLabelsErrorList;
+  if (
+    (rows === undefined ||
+      rows === null ||
+      (Array.isArray(rows) && rows.length === 0)) &&
+    Array.isArray(errors) &&
+    errors.length &&
+    errors.every(
+      (error) =>
+        error &&
+        (typeof error.ErrorCode === "number" ||
+          (typeof error.ErrorCode === "string" &&
+            /^[0-9]+$/.test(error.ErrorCode))) &&
+        knownValidationCodes.has(Number(error.ErrorCode)),
+    )
+  ) {
+    const failure = new CourierFailure(
+      "GLS rejected shipment data. Check the address and shipment fields.",
+      "invalid_data",
+      stored,
+    );
+    throw failure;
+  }
   const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
   const awbCode = parseAwbCode(row?.ParcelNumber);
   if (

@@ -1,3 +1,4 @@
+import { CourierFailure } from "../failure";
 import { parseAwbCode } from "../awb-code";
 import type { DpdShipmentRequest } from "./request";
 export type DpdResponse = Record<string, unknown>;
@@ -65,7 +66,7 @@ export class DpdClient {
         response.status,
       );
     const result = data as DpdResponse;
-    this.checkError(result);
+    if (response.ok) this.checkError(result);
     if (!response.ok)
       throw new DpdApiError(
         `DPD HTTP ${response.status}.`,
@@ -105,7 +106,24 @@ export class DpdClient {
     return data.sites as DpdResponse[];
   }
   async create(payload: DpdShipmentRequest) {
-    const response = await this.json("/shipment", payload);
+    let response: DpdResponse;
+    try {
+      response = await this.json("/shipment", payload);
+    } catch (error) {
+      if (error instanceof DpdApiError && error.status === undefined) {
+        const data = error.payload;
+        const business = data?.error as { code?: unknown } | undefined;
+        if (
+          (business?.code === 400 || business?.code === "400") &&
+          (data?.id === undefined || data.id === null || data.id === "") &&
+          (data?.parcels === undefined ||
+            data.parcels === null ||
+            (Array.isArray(data.parcels) && data.parcels.length === 0))
+        )
+          throw new CourierFailure(error.message, "refused", data);
+      }
+      throw error;
+    }
     const awbCode = parseAwbCode(response.id);
     if (!awbCode)
       throw new DpdApiError("DPD shipment number is missing.", response);
