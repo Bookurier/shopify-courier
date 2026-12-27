@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import "@shopify/ui-extensions/preact";
+import { render } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  reactExtension,
-  BlockStack,
-  Banner,
-  Select,
-  Spinner,
-  Text,
   useApi,
   useShippingAddress,
   useDeliveryGroups,
@@ -13,9 +9,7 @@ import {
   useAppMetafields,
   useBuyerJourneyIntercept,
   useExtensionCapability,
-} from "@shopify/ui-extensions-react/checkout";
-
-const TARGET = "purchase.checkout.shipping-option-list.render-after";
+} from "@shopify/ui-extensions/checkout/preact";
 
 // The locker dropdown only shows when the selected shipping method title
 // contains this token (case-insensitive), e.g. "SameDay Locker".
@@ -27,7 +21,9 @@ const ATTR_ID = "sameday_locker_id";
 const ATTR_NAME = "sameday_locker_name";
 const ATTR_ADDRESS = "sameday_locker_address";
 
-export default reactExtension(TARGET, () => <LockerSelector />);
+export default function extension() {
+  render(<LockerSelector />, document.body);
+}
 
 function LockerSelector() {
   const { shop } = useApi();
@@ -169,25 +165,25 @@ function LockerSelector() {
 
   if (status === "loading") {
     return (
-      <BlockStack spacing="tight">
-        <Spinner accessibilityLabel="Se caută lockere SameDay" size="small" />
-      </BlockStack>
+      <s-stack direction="block" gap="small">
+        <s-spinner accessibilityLabel="Se caută lockere SameDay" size="small" />
+      </s-stack>
     );
   }
 
   if (status === "error") {
     return (
-      <Banner status="critical" title="Lockerele SameDay nu pot fi încărcate">
-        <Text>Te rugăm să reîncerci sau alege livrare la adresă.</Text>
-      </Banner>
+      <s-banner tone="critical" heading="Lockerele SameDay nu pot fi încărcate">
+        <s-text>Te rugăm să reîncerci sau alege livrare la adresă.</s-text>
+      </s-banner>
     );
   }
 
   if (status === "empty") {
     return (
-      <Banner status="info" title="Niciun locker SameDay disponibil">
-        <Text>Nu am găsit lockere pentru această adresă.</Text>
-      </Banner>
+      <s-banner tone="info" heading="Niciun locker SameDay disponibil">
+        <s-text>Nu am găsit lockere pentru această adresă.</s-text>
+      </s-banner>
     );
   }
 
@@ -204,19 +200,26 @@ function LockerSelector() {
   ];
 
   return (
-    <BlockStack spacing="tight">
+    <s-stack direction="block" gap="small">
       {!canBlockProgress && (
-        <Banner status="warning" title="Selectarea lockerului nu poate bloca checkout-ul">
-          <Text>Asigura-te ca ai ales un locker inainte sa finalizezi comanda.</Text>
-        </Banner>
+        <s-banner tone="warning" heading="Selectarea lockerului nu poate bloca checkout-ul">
+          <s-text>Asigura-te ca ai ales un locker inainte sa finalizezi comanda.</s-text>
+        </s-banner>
       )}
-      <Select
+      <s-select
         label="Locker SameDay"
         value={selected}
-        options={options}
-        onChange={handleChange}
-      />
-    </BlockStack>
+        onChange={(event) => handleChange(
+          /** @type {HTMLElementTagNameMap['s-select']} */ (event.currentTarget).value,
+        )}
+      >
+        {options.map((option) => (
+          <s-option key={option.value} value={option.value}>
+            {option.label}
+          </s-option>
+        ))}
+      </s-select>
+    </s-stack>
   );
 }
 

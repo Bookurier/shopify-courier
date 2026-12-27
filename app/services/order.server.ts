@@ -4,7 +4,6 @@ import {
   COURIER_BOOKURIER,
   COURIER_SAMEDAY_LOCKER,
   PANEL_STATUS_ERROR,
-  PANEL_STATUS_GENERATED,
   PANEL_STATUS_PENDING,
 } from "../lib/bookurier.constants";
 import { findActiveLocker } from "./locker.server";
@@ -15,42 +14,52 @@ export type ShopifyOrderLike = {
   admin_graphql_api_id?: string;
   name?: string;
   financial_status?: string;
+  cancelled_at?: string | null;
+  cancelledAt?: string | null;
   displayFinancialStatus?: string;
   display_financial_status?: string;
   note_attributes?: Array<{ name?: string; value?: string }>;
   customAttributes?: Array<{ key?: string; value?: string | null }>;
   shipping_lines?: Array<{ title?: string; code?: string; source?: string }>;
-  shippingLines?: { nodes?: Array<{ title?: string; code?: string; source?: string }> };
+  shippingLines?: {
+    nodes?: Array<{ title?: string; code?: string; source?: string }>;
+  };
   shipping_address?: ShopifyAddressLike;
   shippingAddress?: ShopifyAddressLike;
   tags?: string;
 };
 
 type ShopifyAddressLike = {
-    name?: string;
-    company?: string;
-    address1?: string;
-    address2?: string;
-    city?: string;
-    province?: string;
-    province_code?: string;
-    zip?: string;
-    country?: string;
-    country_code?: string;
-    countryCodeV2?: string;
-    phone?: string;
-    latitude?: number | null;
-    longitude?: number | null;
+  name?: string;
+  company?: string;
+  address1?: string;
+  address2?: string;
+  city?: string;
+  province?: string;
+  province_code?: string;
+  zip?: string;
+  country?: string;
+  country_code?: string;
+  countryCodeV2?: string;
+  phone?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type OrderValidationResult = {
-  courier: typeof COURIER_BOOKURIER | typeof COURIER_SAMEDAY_LOCKER | "unsupported";
+  courier:
+    | typeof COURIER_BOOKURIER
+    | typeof COURIER_SAMEDAY_LOCKER
+    | "unsupported";
   lockerId: string;
   missingLocker: boolean;
   reason?: string;
 };
 
-export async function validateOrderForAwb(shop: string, order: ShopifyOrderLike) {
+export async function validateOrderForAwb(
+  shop: string,
+  order: ShopifyOrderLike,
+) {
   const settings = await prisma.shopSettings.findUnique({
     where: { shop },
   });
@@ -72,7 +81,8 @@ export async function validateOrderForAwb(shop: string, order: ShopifyOrderLike)
       courier,
       lockerId: "",
       missingLocker: false,
-      reason: "Shipping method does not match Bookurier or SameDay Locker mappings.",
+      reason:
+        "Shipping method does not match Bookurier or SameDay Locker mappings.",
     } satisfies OrderValidationResult;
   }
 
@@ -113,65 +123,31 @@ export async function recordOrderValidation(
     return null;
   }
 
-  const existing = await prisma.courierAwb.findUnique({
-    where: {
-      shop_orderId: {
-        shop,
-        orderId,
-      },
-    },
-  });
   const nextStatus = validation.missingLocker
     ? PANEL_STATUS_ERROR
     : PANEL_STATUS_PENDING;
-  const nextErrorMessage = validation.missingLocker ? validation.reason : null;
-
-  if (existing?.awbCode) {
-    return prisma.courierAwb.update({
-      where: {
-        shop_orderId: {
-          shop,
-          orderId,
-        },
-      },
-      data: {
-        orderName: order.name,
-        orderPayload: JSON.stringify(order),
-      },
-    });
-  }
-
-  if (existing?.panelStatus === PANEL_STATUS_GENERATED) {
-    return existing;
-  }
-
-  return prisma.courierAwb.upsert({
-    where: {
-      shop_orderId: {
-        shop,
-        orderId,
-      },
-    },
-    create: {
-      shop,
-      orderId,
-      orderName: order.name,
-      courier: validation.courier,
-      lockerId: validation.lockerId || null,
-      status: nextStatus,
-      panelStatus: nextStatus,
-      errorMessage: nextErrorMessage,
-      orderPayload: JSON.stringify(order),
-    },
-    update: {
-      orderName: order.name,
-      courier: validation.courier,
-      lockerId: validation.lockerId || null,
-      status: nextStatus,
-      panelStatus: nextStatus,
-      errorMessage: nextErrorMessage,
-      orderPayload: JSON.stringify(order),
-    },
+  const data = {
+    orderName: order.name,
+    courier: validation.courier,
+    lockerId: validation.lockerId || null,
+    status: nextStatus,
+    panelStatus: nextStatus,
+    errorMessage: validation.missingLocker ? validation.reason : null,
+    orderPayload: JSON.stringify(order),
+  };
+  // Upsert never overwrites an existing row. The subsequent conditional write races
+  // safely with the atomic creation claim, preserving the exact issuing snapshot.
+  await prisma.courierAwb.upsert({
+    where: { shop_orderId: { shop, orderId } },
+    create: { shop, orderId, ...data },
+    update: {},
+  });
+  await prisma.courierAwb.updateMany({
+    where: { shop, orderId, awbCode: null, creationState: "idle" },
+    data,
+  });
+  return prisma.courierAwb.findUniqueOrThrow({
+    where: { shop_orderId: { shop, orderId } },
   });
 }
 
@@ -195,7 +171,7 @@ export function shouldAutoGenerateAwb(
   settings: Pick<ShopSettings, "autoAwbEnabled" | "autoAwbStatusNames">,
   order: ShopifyOrderLike,
 ) {
-  if (!settings.autoAwbEnabled) {
+  if (!settings.autoAwbEnabled || order.cancelled_at || order.cancelledAt) {
     return false;
   }
 
@@ -228,17 +204,29 @@ function decideCourier(
 ): OrderValidationResult["courier"] {
   const shippingNames = getShippingLines(order)
     .flatMap((line) => [line.title, line.code, line.source])
-    .map((value) => String(value || "").trim().toLowerCase())
+    .map((value) =>
+      String(value || "")
+        .trim()
+        .toLowerCase(),
+    )
     .filter(Boolean);
 
   // SameDay Locker is the more specific match, so it wins over Bookurier.
   const samedayNames = splitConfiguredNames(settings.samedayShippingNames);
-  if (shippingNames.some((name) => samedayNames.some((configured) => name.includes(configured)))) {
+  if (
+    shippingNames.some((name) =>
+      samedayNames.some((configured) => name.includes(configured)),
+    )
+  ) {
     return COURIER_SAMEDAY_LOCKER;
   }
 
   const bookurierNames = splitConfiguredNames(settings.bookurierShippingNames);
-  if (shippingNames.some((name) => bookurierNames.some((configured) => name.includes(configured)))) {
+  if (
+    shippingNames.some((name) =>
+      bookurierNames.some((configured) => name.includes(configured)),
+    )
+  ) {
     return COURIER_BOOKURIER;
   }
 
@@ -261,7 +249,11 @@ function resolveLockerIdFromOrderAttributes(order: ShopifyOrderLike) {
   ];
 
   for (const attribute of attributes) {
-    if (String(attribute.key || "").trim().toLowerCase() !== SAMEDAY_LOCKER_ATTRIBUTE_KEY) {
+    if (
+      String(attribute.key || "")
+        .trim()
+        .toLowerCase() !== SAMEDAY_LOCKER_ATTRIBUTE_KEY
+    ) {
       continue;
     }
 

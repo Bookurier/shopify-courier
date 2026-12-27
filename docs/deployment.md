@@ -9,7 +9,7 @@ This guide describes how to deploy the Shopify app backend and publish the Shopi
 - Shopify Partner account owned by Bookurier or the deploying client.
 - A public HTTPS hosting URL for the app backend.
 - A production database.
-- Bookurier and, optionally, SameDay API credentials.
+- Bookurier credentials and account credentials for each additional enabled courier.
 
 ## Create the Client-Owned Shopify App
 
@@ -60,7 +60,7 @@ Set these variables in the hosting environment:
 SHOPIFY_API_KEY=
 SHOPIFY_API_SECRET=
 SHOPIFY_APP_URL=https://your-production-domain.example
-SCOPES=read_orders,write_orders,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders
+SCOPES=read_orders,write_orders,read_locations,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders
 DATABASE_URL=
 SESSION_SECRET=
 PICKUP_POINTS_SECRET=
@@ -79,7 +79,7 @@ In the Shopify Partner Dashboard for the client-owned app:
 3. Select reasons such as `Store management` and `App functionality`.
 4. Select the protected fields required for AWB generation and tracking write-back: `Name`, `Email`, `Phone` and `Address`.
 5. Save the request. Development stores can use the selected data after saving; public App Store distribution requires Shopify review.
-6. Reinstall or reauthorize the app after changing scopes or protected customer data access.
+6. Reauthorize the app after changing scopes or protected customer data access. `read_locations` is required to verify that tracking is written only to merchant-managed fulfillment locations.
 
 Without this step, order sync or AWB actions can fail with errors like:
 

@@ -1,3 +1,4 @@
+import { parseAwbCode } from "./couriers/awb-code";
 import {
   SAMEDAY_API_BASE_URL_DEMO,
   SAMEDAY_API_BASE_URL_PROD,
@@ -78,7 +79,10 @@ export class SamedayClient {
     const token = String(data.token || "").trim();
     if (!token) {
       throw new SamedayApiError(
-        extractApiMessage(data, "SameDay authentication did not return a token."),
+        extractApiMessage(
+          data,
+          "SameDay authentication did not return a token.",
+        ),
         undefined,
         data,
       );
@@ -139,7 +143,9 @@ export class SamedayClient {
 
   async downloadAwbPdf(awbNumber: string, labelFormat = "A6") {
     if (!awbNumber.trim()) {
-      throw new SamedayApiError("SameDay AWB number is required for PDF download.");
+      throw new SamedayApiError(
+        "SameDay AWB number is required for PDF download.",
+      );
     }
 
     const response = await this.request(
@@ -152,7 +158,11 @@ export class SamedayClient {
     return response.arrayBuffer();
   }
 
-  private async requestList<T>(endpoint: string, page: number, perPage: number) {
+  private async requestList<T>(
+    endpoint: string,
+    page: number,
+    perPage: number,
+  ) {
     const params = new URLSearchParams({
       page: String(page),
       per_page: String(perPage),
@@ -174,7 +184,7 @@ export class SamedayClient {
       return data.items as T[];
     }
 
-    return [];
+    throw new SamedayApiError("SameDay returned an incomplete list response.");
   }
 
   private async requestJson<T>(
@@ -215,6 +225,7 @@ export class SamedayClient {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       ...init,
       method,
+      signal: AbortSignal.timeout(60000),
       headers,
     });
 
@@ -228,7 +239,10 @@ export class SamedayClient {
       }
 
       throw new SamedayApiError(
-        extractApiMessage(payload, `SameDay request failed with HTTP ${response.status}.`),
+        extractApiMessage(
+          payload,
+          `SameDay request failed with HTTP ${response.status}.`,
+        ),
         response.status,
         payload,
       );
@@ -262,16 +276,24 @@ export class SamedayClient {
 }
 
 export function extractSamedayAwbCode(response: Record<string, unknown>) {
-  const awbNumber = String(response.awbNumber || "").trim();
-  if (awbNumber) {
-    return awbNumber;
+  const nested = isRecord(response.data) ? response.data : null;
+  if (
+    [response.status, nested?.status].some(
+      (status) =>
+        typeof status === "string" && status.trim().toLowerCase() === "error",
+    )
+  )
+    return "";
+  if (response.awbNumber !== undefined) {
+    const code = parseAwbCode(response.awbNumber);
+    if (
+      nested?.awbNumber !== undefined &&
+      parseAwbCode(nested.awbNumber) !== code
+    )
+      return "";
+    return code;
   }
-
-  if (isRecord(response.data)) {
-    return String(response.data.awbNumber || "").trim();
-  }
-
-  return "";
+  return parseAwbCode(nested?.awbNumber);
 }
 
 function extractApiMessage(payload: unknown, fallback: string) {
@@ -297,11 +319,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function appendFormParams(
-  body: URLSearchParams,
-  value: unknown,
-  prefix = "",
-) {
+function appendFormParams(body: URLSearchParams, value: unknown, prefix = "") {
   if (Array.isArray(value)) {
     value.forEach((item, index) => {
       appendFormParams(body, item, `${prefix}[${index}]`);

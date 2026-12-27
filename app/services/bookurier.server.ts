@@ -1,3 +1,4 @@
+import { parseAwbCode } from "./couriers/awb-code";
 import { BOOKURIER_API_BASE_URL } from "../lib/bookurier.constants";
 
 export class BookurierApiError extends Error {
@@ -67,7 +68,9 @@ export class BookurierClient {
       data: awbCodes,
     });
 
-    const text = await response.text();
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.subarray(0, 5).toString() === "%PDF-") return bytes;
+    const text = bytes.toString("utf8");
     if (text.trim().startsWith("{")) {
       const payload = JSON.parse(text) as Record<string, unknown>;
       if (String(payload.status || "").toLowerCase() === "error") {
@@ -79,7 +82,7 @@ export class BookurierClient {
       }
     }
 
-    return text;
+    throw new BookurierApiError("Bookurier did not return a PDF label.");
   }
 
   async getAwbHistory(awbCode: string) {
@@ -124,7 +127,7 @@ export class BookurierClient {
       return JSON.parse(text) as T;
     } catch {
       throw new BookurierApiError(
-        `Bookurier endpoint ${endpoint} did not return valid JSON.`,
+        `Bookurier endpoint ${endpoint.split("?")[0]} did not return valid JSON.`,
         response.status,
         text,
       );
@@ -138,13 +141,14 @@ export class BookurierClient {
   ) {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method,
+      signal: AbortSignal.timeout(60000),
       headers: payload ? { "Content-Type": "application/json" } : undefined,
       body: payload ? JSON.stringify(payload) : undefined,
     });
 
     if (!response.ok) {
       throw new BookurierApiError(
-        `Bookurier endpoint ${endpoint} returned HTTP ${response.status}.`,
+        `Bookurier endpoint ${endpoint.split("?")[0]} returned HTTP ${response.status}.`,
         response.status,
         await response.text(),
       );
@@ -163,20 +167,10 @@ export class BookurierClient {
 export function extractBookurierAwbCode(response: Record<string, unknown>) {
   const data = response.data;
 
-  if (Array.isArray(data)) {
-    for (const value of data) {
-      const awbCode = String(value || "").trim();
-      if (awbCode) {
-        return awbCode;
-      }
-    }
-  }
-
-  return "";
+  return Array.isArray(data) && data.length === 1 ? parseAwbCode(data[0]) : "";
 }
 
 function extractApiMessage(payload: Record<string, unknown>, fallback: string) {
   const message = String(payload.message || "").trim();
   return message || fallback;
 }
-

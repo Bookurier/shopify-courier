@@ -1,10 +1,18 @@
+import { CourierRules } from "../components/CourierRules";
+import { readRouting } from "../lib/courier-routing";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import type { CSSProperties } from "react";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { useEffect, useRef, type CSSProperties } from "react";
+import {
+  Form,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+} from "react-router";
 import { authenticate } from "../shopify.server";
 import {
   getOrCreateSettings,
   saveSettings,
+  saveCourierRouting,
   settingsFromForm,
 } from "../services/settings.server";
 import {
@@ -33,13 +41,51 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     where: { shop: session.shop, isActive: true },
   });
 
-  return { settings, pickupPoints, activeLockerCount };
+  const {
+    bookurierPassword,
+    samedayPassword,
+    dpdPassword,
+    fanPassword,
+    dragonApiKey,
+    glsPassword,
+    ...publicSettings
+  } = settings;
+  return {
+    settings: publicSettings,
+    hasDragonApiKey: Boolean(dragonApiKey),
+    hasGlsPassword: Boolean(glsPassword),
+    hasFanPassword: Boolean(fanPassword),
+    hasDpdPassword: Boolean(dpdPassword),
+    hasBookurierPassword: Boolean(bookurierPassword),
+    hasSamedayPassword: Boolean(samedayPassword),
+    pickupPoints,
+    activeLockerCount,
+  };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const formData = await request.formData();
   const intent = String(formData.get("intent") || "save");
+
+  if (intent === "saveRules") {
+    try {
+      await saveCourierRouting(
+        session.shop,
+        JSON.parse(String(formData.get("routing") || "null")),
+      );
+      return { ok: true, message: "Courier rules saved." };
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [
+          error instanceof Error
+            ? error.message
+            : "Unable to save courier rules.",
+        ],
+      };
+    }
+  }
 
   if (intent === "syncPickupPoints") {
     try {
@@ -73,7 +119,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return {
         ok: false,
         errors: [
-          error instanceof Error ? error.message : "SameDay locker sync failed.",
+          error instanceof Error
+            ? error.message
+            : "SameDay locker sync failed.",
         ],
       };
     }
@@ -89,33 +137,34 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Settings() {
-  const { settings, pickupPoints, activeLockerCount } =
-    useLoaderData<typeof loader>();
+  const {
+    settings,
+    hasDragonApiKey,
+    hasGlsPassword,
+    hasFanPassword,
+    hasDpdPassword,
+    hasBookurierPassword,
+    hasSamedayPassword,
+    pickupPoints,
+    activeLockerCount,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const isSaving = navigation.state === "submitting";
   const errors = actionData?.ok === false ? actionData.errors || [] : [];
+  const feedbackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (actionData) {
+      feedbackRef.current?.scrollIntoView({ block: "center" });
+      feedbackRef.current?.focus({ preventScroll: true });
+    }
+  }, [actionData]);
 
   return (
     <s-page heading="Courier settings">
       <Form method="post">
         <div style={pageContentStyle}>
-          {errors.length > 0 && (
-            <s-section heading="Fix these settings">
-              <s-unordered-list>
-                {errors.map((error) => (
-                  <s-list-item key={error}>{error}</s-list-item>
-                ))}
-              </s-unordered-list>
-            </s-section>
-          )}
-
-          {actionData?.ok === true && (
-            <s-section heading="Saved">
-              <s-paragraph>{actionData.message}</s-paragraph>
-            </s-section>
-          )}
-
           <s-section heading="Bookurier">
             <div style={sectionContentStyle}>
               <label style={checkboxStyle}>
@@ -137,7 +186,9 @@ export default function Settings() {
                   name="bookurierPassword"
                   type="password"
                   placeholder={
-                    settings.bookurierPassword ? "Leave blank to keep current password" : ""
+                    hasBookurierPassword
+                      ? "Leave blank to keep current password"
+                      : ""
                   }
                 />
                 <Field
@@ -168,8 +219,17 @@ export default function Settings() {
             </div>
           </s-section>
 
-          <s-section heading="SameDay Locker">
+          <s-section heading="SameDay">
             <div style={sectionContentStyle}>
+              <input type="hidden" name="samedayAddressPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  name="samedayAddressEnabled"
+                  type="checkbox"
+                  defaultChecked={settings.samedayAddressEnabled}
+                />
+                Enable Sameday address delivery
+              </label>
               <label style={checkboxStyle}>
                 <input
                   name="samedayEnabled"
@@ -200,7 +260,9 @@ export default function Settings() {
                   name="samedayPassword"
                   type="password"
                   placeholder={
-                    settings.samedayPassword ? "Leave blank to keep current password" : ""
+                    hasSamedayPassword
+                      ? "Leave blank to keep current password"
+                      : ""
                   }
                 />
                 <label style={fieldStyle}>
@@ -213,7 +275,10 @@ export default function Settings() {
                     >
                       <option value="">Select pickup point</option>
                       {pickupPoints.map((pickupPoint) => (
-                        <option key={pickupPoint.id} value={pickupPoint.pickupPointId}>
+                        <option
+                          key={pickupPoint.id}
+                          value={pickupPoint.pickupPointId}
+                        >
                           {formatPickupPointOption(pickupPoint)}
                         </option>
                       ))}
@@ -244,6 +309,198 @@ export default function Settings() {
             </div>
           </s-section>
 
+          <s-section heading="DPD">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="dpdPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="dpdEnabled"
+                  defaultChecked={settings.dpdEnabled}
+                />
+                Enable DPD
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API username"
+                  name="dpdUsername"
+                  defaultValue={settings.dpdUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="dpdPassword"
+                  type="password"
+                  placeholder={
+                    hasDpdPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
+              </div>
+            </div>
+          </s-section>
+
+          <s-section heading="FAN Courier">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="fanPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="fanEnabled"
+                  defaultChecked={settings.fanEnabled}
+                />
+                Enable FAN Courier
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API username"
+                  name="fanUsername"
+                  defaultValue={settings.fanUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="fanPassword"
+                  type="password"
+                  placeholder={
+                    hasFanPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
+                <Field
+                  label="Client ID"
+                  name="fanClientId"
+                  defaultValue={settings.fanClientId}
+                />
+                <Field
+                  label="Parcel length (cm)"
+                  name="fanLength"
+                  defaultValue={settings.fanLength}
+                />
+                <Field
+                  label="Parcel width (cm)"
+                  name="fanWidth"
+                  defaultValue={settings.fanWidth}
+                />
+                <Field
+                  label="Parcel height (cm)"
+                  name="fanHeight"
+                  defaultValue={settings.fanHeight}
+                />
+              </div>
+            </div>
+          </s-section>
+          <s-section heading="GLS">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="glsPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="glsEnabled"
+                  defaultChecked={settings.glsEnabled}
+                />
+                Enable GLS
+              </label>
+              <div style={formGridStyle}>
+                <label style={fieldStyle}>
+                  Environment
+                  <select
+                    name="glsEnvironment"
+                    defaultValue={settings.glsEnvironment}
+                    style={inputStyle}
+                  >
+                    <option value="prod">Production</option>
+                    <option value="demo">Demo</option>
+                  </select>
+                </label>
+                <Field
+                  label="API username"
+                  name="glsUsername"
+                  defaultValue={settings.glsUsername || ""}
+                />
+                <Field
+                  label="API password"
+                  name="glsPassword"
+                  type="password"
+                  placeholder={
+                    hasGlsPassword ? "Leave blank to keep current password" : ""
+                  }
+                />
+                <Field
+                  label="Client number"
+                  name="glsClientNumber"
+                  defaultValue={settings.glsClientNumber}
+                />
+                <Field
+                  label="Pickup name"
+                  name="glsPickupName"
+                  defaultValue={settings.glsPickupName}
+                />
+                <Field
+                  label="Pickup street"
+                  name="glsPickupStreet"
+                  defaultValue={settings.glsPickupStreet}
+                />
+                <Field
+                  label="Pickup locality"
+                  name="glsPickupCity"
+                  defaultValue={settings.glsPickupCity}
+                />
+                <Field
+                  label="Pickup postcode"
+                  name="glsPickupPostcode"
+                  defaultValue={settings.glsPickupPostcode}
+                />
+                <Field
+                  label="Pickup phone"
+                  name="glsPickupPhone"
+                  defaultValue={settings.glsPickupPhone}
+                />
+              </div>
+            </div>
+          </s-section>
+          <s-section heading="Dragon Star Curier">
+            <div style={sectionContentStyle}>
+              <input type="hidden" name="dragonPresent" value="1" />
+              <label style={checkboxStyle}>
+                <input
+                  type="checkbox"
+                  name="dragonEnabled"
+                  defaultChecked={settings.dragonEnabled}
+                />
+                Enable Dragon Star Curier
+              </label>
+              <div style={formGridStyle}>
+                <Field
+                  label="API key"
+                  name="dragonApiKey"
+                  type="password"
+                  placeholder={
+                    hasDragonApiKey ? "Leave blank to keep current key" : ""
+                  }
+                />
+                <Field
+                  label="Sender branch ID (optional)"
+                  name="dragonBranchId"
+                  defaultValue={settings.dragonBranchId}
+                />
+                <label style={fieldStyle}>
+                  <span>Cash on delivery payment type</span>
+                  <select
+                    name="dragonCodPaymentType"
+                    defaultValue={settings.dragonCodPaymentType}
+                    style={inputStyle}
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="bankOrder">Bank order</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="account">Account</option>
+                  </select>
+                </label>
+              </div>
+              <p style={{ ...mutedTextStyle, margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+                Create the API key in myDSC: Settings → API access, after
+                enabling two-factor authentication. Authorize your server
+                public IP.
+              </p>
+            </div>
+          </s-section>
           <s-section heading="SameDay data sync">
             <div style={statusGridStyle}>
               <StatusBox
@@ -279,10 +536,10 @@ export default function Settings() {
                   style={inputStyle}
                 >
                   <option value={CHECKOUT_LOCKER_NOT_CONFIGURED}>
-Unavailable on this store
+                    Unavailable on this store
                   </option>
                   <option value={CHECKOUT_LOCKER_ELIGIBLE}>
-Eligible checkout / Shopify Plus
+                    Eligible checkout / Shopify Plus
                   </option>
                 </select>
               </label>
@@ -314,7 +571,7 @@ Eligible checkout / Shopify Plus
                   defaultValue={settings.autoAwbStatusNames}
                 />
                 <Field
-                  label="Bookurier shipping method names"
+                  label="Address delivery shipping method names"
                   name="bookurierShippingNames"
                   defaultValue={settings.bookurierShippingNames}
                 />
@@ -327,8 +584,37 @@ Eligible checkout / Shopify Plus
             </div>
           </s-section>
 
+          {actionData && (
+            <div
+              ref={feedbackRef}
+              tabIndex={-1}
+              role={actionData.ok ? "status" : "alert"}
+            >
+              {errors.length > 0 && (
+                <s-section heading="Fix these settings">
+                  <s-unordered-list>
+                    {errors.map((error) => (
+                      <s-list-item key={error}>{error}</s-list-item>
+                    ))}
+                  </s-unordered-list>
+                </s-section>
+              )}
+
+              {actionData?.ok === true && (
+                <s-section heading="Saved">
+                  <s-paragraph>{actionData.message}</s-paragraph>
+                </s-section>
+              )}
+            </div>
+          )}
+
           <div style={buttonRowStyle}>
-            <button type="submit" name="intent" value="save" style={buttonStyle}>
+            <button
+              type="submit"
+              name="intent"
+              value="save"
+              style={buttonStyle}
+            >
               {isSaving ? "Saving..." : "Save settings"}
             </button>
             <button
@@ -350,6 +636,7 @@ Eligible checkout / Shopify Plus
           </div>
         </div>
       </Form>
+      <CourierRules initial={readRouting(settings)} />
     </s-page>
   );
 }
@@ -455,6 +742,7 @@ function humanDisplayValue(value: unknown): string {
 
 const pageContentStyle: CSSProperties = {
   maxWidth: 1120,
+  margin: "0 auto",
   display: "grid",
   gap: 16,
 };
@@ -468,7 +756,7 @@ const formGridStyle: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
   gap: 16,
-  alignItems: "start",
+  alignItems: "end",
 };
 
 const fieldStyle: CSSProperties = {

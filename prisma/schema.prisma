@@ -34,6 +34,34 @@ model Session {
 }
 
 model ShopSettings {
+  dragonEnabled Boolean @default(false)
+  dragonApiKey String?
+  dragonBranchId String @default("")
+  dragonCodPaymentType String @default("cash")
+  glsEnabled Boolean @default(false)
+  glsUsername String?
+  glsPassword String?
+  glsEnvironment String @default("prod")
+  glsClientNumber String @default("")
+  glsPickupName String @default("")
+  glsPickupStreet String @default("")
+  glsPickupCity String @default("")
+  glsPickupPostcode String @default("")
+  glsPickupPhone String @default("")
+
+  fanEnabled Boolean @default(false)
+  fanUsername String?
+  fanPassword String?
+  fanClientId String @default("")
+  fanLength String @default("")
+  fanWidth String @default("")
+  fanHeight String @default("")
+  dpdEnabled Boolean @default(false)
+  dpdUsername String?
+  dpdPassword String?
+  samedayAddressEnabled Boolean @default(false)
+  defaultCouriers String @default("[\"bookurier\"]")
+  courierRules String @default("[]")
   id                      String    @id @default(cuid())
   shop                    String    @unique
   bookurierEnabled        Boolean   @default(true)
@@ -138,6 +166,12 @@ model SamedayLockerSelection {
 }
 
 model CourierAwb {
+  claimToken String?
+  revision Int @default(0)
+  manualRetryRequired Boolean @default(false)
+  courierPlan String?
+  creationState        String    @default("idle")
+  attempts             CourierAwbAttempt[]
   id                   String    @id @default(cuid())
   shop                 String
   orderId              String
@@ -179,4 +213,23 @@ model WebhookReceipt {
   @@unique([shop, topic, webhookId])
   @@index([shop, topic])
   @@index([shop, resourceId])
+}
+
+model CourierAwbAttempt {
+  resolvedBy String?
+  resolvedAt DateTime?
+  id              String   @id @default(cuid())
+  shop            String
+  orderId         String
+  courier         String
+  trigger         String
+  state           String   @default("pending")
+  requestPayload  String?
+  responsePayload String?
+  awbCode         String?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  awb             CourierAwb @relation(fields: [shop, orderId], references: [shop, orderId], onDelete: Cascade)
+  @@index([shop, orderId, createdAt])
 }

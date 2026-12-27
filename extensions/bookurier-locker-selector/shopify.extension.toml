@@ -1,4 +1,4 @@
-api_version = "2025-07"
+api_version = "2026-04"
 
 [[extensions]]
 name = "Bookurier Locker Selector"
@@ -21,10 +21,10 @@ uid = "b7e2c1a4-9f3d-4e8b-a6c2-1d5f8e0a3b9c"
 
     # App-owned ($app) shop metafields written by app/routes/app.tsx.
     # The extension reads these to know which backend URL/secret to call.
-    [[extensions.targeting.metafields]]
+    [[extensions.metafields]]
     namespace = "$app"
     key = "app_url"
 
-    [[extensions.targeting.metafields]]
+    [[extensions.metafields]]
     namespace = "$app"
     key = "pickup_points_secret"

@@ -1,0 +1,33 @@
+.courier-rules button {
+  min-height: 38px;
+  border: 1px solid #c9cccf;
+  border-radius: 6px;
+  padding: 7px 14px;
+  background: #fff;
+  color: #202223;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.courier-rules button:hover:not(:disabled) {
+  background: #f6f6f7;
+}
+
+.courier-rules button[type="submit"] {
+  border-color: #202223;
+  background: #202223;
+  color: #fff;
+}
+
+.courier-rules button[type="submit"]:hover:not(:disabled) {
+  background: #383b3c;
+}
+
+.courier-rules button:disabled {
+  background: #f6f6f7;
+  color: #8c9196;
+  border-color: #dcdfe4;
+  cursor: default;
+}
