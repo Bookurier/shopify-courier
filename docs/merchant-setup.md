@@ -19,6 +19,8 @@ Enable the couriers you use and enter your own account details:
 
 Save settings. Leaving a saved password or API key blank keeps its current value.
 
+![Courier settings](assets/settings-page.png)
+
 Domestic COD requires an amount in RON. The payment method determines COD; the configured financial statuses control automatic generation. A COD order marked paid still includes COD when `paid` is an eligible status. Prepaid orders are sent without COD. Include `pending` if generation should also run while payment is pending.
 
 ## Shipping methods and rules
@@ -40,12 +42,20 @@ For an eligible store, set `Checkout locker selector` to `Eligible checkout / Sh
 
 The buyer must select a locker. Orders without a valid selection cannot generate a locker AWB. Address delivery does not require the checkout extension.
 
+![SameDay lockers](assets/locker-list-page.png)
+
+![SameDay locker checkout selector](assets/locker-checkout.png)
+
 ## Orders and AWBs
 
 Use `Orders / AWB` to sync orders, generate an AWB, refresh status and download its PDF. Enable automatic generation and select eligible financial statuses in settings if needed.
 
 The panel shows each courier attempt and its error. Once an AWB exists, it stays attached to its original courier even if you change the rules.
 
+![Orders and AWB page](assets/orders-awb-page.png)
+
 If Shopify tracking synchronization fails, use `Retry Shopify tracking`; this does not create another AWB. Tracking requires the complete shipment to belong to a supported merchant-managed fulfillment order.
+
+![Shopify order with courier tracking](assets/shopify-order-tracking.png)
 
 For an uncertain result, check with the courier first. Confirm the existing AWB number, or confirm that no AWB was created before manually retrying. Do not confirm absence merely because the request timed out. A submission still in progress cannot be unlocked this way; contact the app operator if it remains stuck.
