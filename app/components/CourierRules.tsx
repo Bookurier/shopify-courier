@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { useFetcher } from "react-router";
+import "./CourierRules.css";
 import {
   ADDRESS_COURIERS,
   ROMANIAN_COUNTIES,
@@ -16,7 +17,8 @@ export function CourierRules({ initial }: { initial: CourierRouting }) {
   return (
     <fetcher.Form
       method="post"
-      style={{ maxWidth: 1200, margin: "0 auto 20px" }}
+      className="courier-rules"
+      style={{ maxWidth: 1120, margin: "20px auto" }}
     >
       <s-section heading="Courier rules">
         <div style={{ display: "grid", gap: 20 }}>
@@ -119,7 +121,7 @@ export function CourierRules({ initial }: { initial: CourierRouting }) {
               </button>
             </fieldset>
           ))}
-          <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "space-between" }}>
             <button
               type="button"
               onClick={() =>
@@ -174,7 +176,7 @@ function CourierList({
         >
           <span>{index + 1}.</span>
           <select
-            style={{ ...inputStyle, flex: 1 }}
+            style={{ ...inputStyle, flex: 1, minWidth: 0 }}
             aria-label={`Courier ${index + 1}`}
             value={courier}
             onChange={(e) =>

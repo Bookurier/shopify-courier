@@ -261,17 +261,6 @@ export function resolveCodValue(order: ShopifyOrderPayload) {
     /\b(cod|cash[ _-]*on[ _-]*delivery|ramburs)\b/i.test(gateway.trim()),
   );
   if (!cod) return 0;
-  // A manually marked-paid COD order is indistinguishable from a collected payment.
-  // Never infer that its original total is still owed to the courier.
-  if (
-    order.cancelled_at ||
-    order.refunds?.length ||
-    String(order.financial_status || "").toLowerCase() !== "pending"
-  ) {
-    throw new Error(
-      "COD collection requires an unpaid pending order without refunds. Verify payment before creating the AWB.",
-    );
-  }
   const money = (order.current_total_price_set || order.total_price_set)
     ?.presentment_money;
   const amount = money ? money.amount : order.total_price;

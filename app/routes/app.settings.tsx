@@ -163,7 +163,6 @@ export default function Settings() {
 
   return (
     <s-page heading="Courier settings">
-      <CourierRules initial={readRouting(settings)} />
       <Form method="post">
         <div style={pageContentStyle}>
           <s-section heading="Bookurier">
@@ -459,12 +458,12 @@ export default function Settings() {
           <s-section heading="Dragon Star Curier">
             <div style={sectionContentStyle}>
               <input type="hidden" name="dragonPresent" value="1" />
-              <label>
+              <label style={checkboxStyle}>
                 <input
                   type="checkbox"
                   name="dragonEnabled"
                   defaultChecked={settings.dragonEnabled}
-                />{" "}
+                />
                 Enable Dragon Star Curier
               </label>
               <div style={formGridStyle}>
@@ -481,8 +480,8 @@ export default function Settings() {
                   name="dragonBranchId"
                   defaultValue={settings.dragonBranchId}
                 />
-                <label>
-                  Cash on delivery payment type
+                <label style={fieldStyle}>
+                  <span>Cash on delivery payment type</span>
                   <select
                     name="dragonCodPaymentType"
                     defaultValue={settings.dragonCodPaymentType}
@@ -495,7 +494,7 @@ export default function Settings() {
                   </select>
                 </label>
               </div>
-              <p>
+              <p style={{ ...mutedTextStyle, margin: 0, fontSize: 13, lineHeight: 1.5 }}>
                 Create the API key in myDSC: Settings → API access, after
                 enabling two-factor authentication. Authorize your server
                 public IP.
@@ -637,6 +636,7 @@ export default function Settings() {
           </div>
         </div>
       </Form>
+      <CourierRules initial={readRouting(settings)} />
     </s-page>
   );
 }
@@ -742,6 +742,7 @@ function humanDisplayValue(value: unknown): string {
 
 const pageContentStyle: CSSProperties = {
   maxWidth: 1120,
+  margin: "0 auto",
   display: "grid",
   gap: 16,
 };
@@ -755,7 +756,7 @@ const formGridStyle: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
   gap: 16,
-  alignItems: "start",
+  alignItems: "end",
 };
 
 const fieldStyle: CSSProperties = {

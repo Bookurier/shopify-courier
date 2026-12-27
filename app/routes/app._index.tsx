@@ -23,19 +23,72 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     shop: session.shop,
-    settings: {
-      bookurierConfigured:
-        Boolean(settings.bookurierUsername) &&
-        Boolean(settings.bookurierPassword) &&
-        Boolean(settings.bookurierPickupPoint),
-      samedayConfigured:
-        settings.samedayEnabled &&
-        Boolean(settings.samedayUsername) &&
-        Boolean(settings.samedayPassword),
-      checkoutLockerEligible: settings.checkoutLockerStatus === "eligible",
-      lastLockerSyncAt: settings.lastLockerSyncAt?.toISOString() || null,
-      lastLockerSyncError: settings.lastLockerSyncError,
-    },
+    couriers: [
+      {
+        name: "Bookurier",
+        enabled: settings.bookurierEnabled,
+        configured: Boolean(
+          settings.bookurierUsername &&
+          settings.bookurierPassword &&
+          settings.bookurierPickupPoint,
+        ),
+      },
+      {
+        name: "Sameday",
+        enabled: settings.samedayAddressEnabled,
+        configured: Boolean(
+          settings.samedayUsername &&
+          settings.samedayPassword &&
+          settings.samedayPickupPoint,
+        ),
+      },
+      {
+        name: "Sameday Locker",
+        enabled: settings.samedayEnabled,
+        configured: Boolean(
+          settings.samedayUsername &&
+          settings.samedayPassword &&
+          settings.samedayPickupPoint,
+        ),
+      },
+      {
+        name: "DPD",
+        enabled: settings.dpdEnabled,
+        configured: Boolean(settings.dpdUsername && settings.dpdPassword),
+      },
+      {
+        name: "FAN Courier",
+        enabled: settings.fanEnabled,
+        configured: Boolean(
+          settings.fanUsername &&
+          settings.fanPassword &&
+          settings.fanClientId &&
+          Number(settings.fanLength) > 0 &&
+          Number(settings.fanWidth) > 0 &&
+          Number(settings.fanHeight) > 0,
+        ),
+      },
+      {
+        name: "GLS",
+        enabled: settings.glsEnabled,
+        configured: Boolean(
+          settings.glsUsername &&
+          settings.glsPassword &&
+          settings.glsClientNumber &&
+          settings.glsPickupName &&
+          settings.glsPickupStreet &&
+          settings.glsPickupCity &&
+          settings.glsPickupPostcode &&
+          settings.glsPickupPhone,
+        ),
+      },
+      {
+        name: "Dragon Star Curier",
+        enabled: settings.dragonEnabled,
+        configured: Boolean(settings.dragonApiKey),
+      },
+    ],
+    checkoutLockerEligible: settings.checkoutLockerStatus === "eligible",
     activeLockers,
     awbCount,
     failedAwbs,
@@ -49,20 +102,30 @@ export default function Dashboard() {
     <s-page heading="Bookurier Courier">
       <s-section heading="Status">
         <div style={gridStyle}>
-          <StatusCard
-            title="Bookurier"
-            value={data.settings.bookurierConfigured ? "Configured" : "Missing setup"}
-          />
-          <StatusCard
-            title="SameDay"
-            value={data.settings.samedayConfigured ? "Configured" : "Disabled or incomplete"}
-          />
-          <StatusCard
-            title="Locker selection"
-            value={data.settings.checkoutLockerEligible ? "Checkout pickup" : "Unavailable"}
-          />
-          <StatusCard title="Active lockers" value={String(data.activeLockers)} />
-          <StatusCard title="AWB records" value={String(data.awbCount)} />
+          {data.couriers.map((courier) => (
+            <StatusCard key={courier.name} {...courier} />
+          ))}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px 24px",
+            marginTop: 12,
+            fontSize: 13,
+            color: "#5c5f62",
+          }}
+        >
+          <span>
+            Locker selection:{" "}
+            {data.checkoutLockerEligible ? "Checkout pickup" : "Unavailable"}
+          </span>
+          <span>
+            Active lockers: <strong>{data.activeLockers}</strong>
+          </span>
+          <span>
+            AWB records: <strong>{data.awbCount}</strong>
+          </span>
         </div>
       </s-section>
 
@@ -93,25 +156,55 @@ export default function Dashboard() {
   );
 }
 
-function StatusCard({ title, value }: { title: string; value: string }) {
+function StatusCard({
+  name,
+  enabled,
+  configured,
+}: {
+  name: string;
+  enabled: boolean;
+  configured: boolean;
+}) {
+  const status = !enabled
+    ? "Disabled"
+    : configured
+      ? "Configured"
+      : "Missing setup";
+  const color = !enabled ? "#616161" : configured ? "#047b5d" : "#8a5200";
+  const background = !enabled ? "#f1f1f1" : configured ? "#e3f1df" : "#fff1d6";
   return (
     <div style={cardStyle}>
-      <div style={{ color: "#5c5f62", fontSize: 13 }}>{title}</div>
-      <div style={{ fontSize: 20, fontWeight: 650 }}>{value}</div>
+      <strong style={{ fontSize: 13 }}>{name}</strong>
+      <span
+        style={{
+          fontSize: 12,
+          borderRadius: 4,
+          padding: "3px 6px",
+          color,
+          background,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {status}
+      </span>
     </div>
   );
 }
 
 const gridStyle = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-  gap: 12,
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))",
+  gap: 8,
 };
 
 const cardStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
   border: "1px solid #dcdfe4",
-  borderRadius: 8,
-  padding: 16,
+  borderRadius: 6,
+  padding: "10px 12px",
   background: "#fff",
 };
 

@@ -2,6 +2,10 @@
 
 Open `Apps → bookurier-courier → Settings`.
 
+The dashboard shows the configuration status of each courier.
+
+![Courier dashboard](assets/dashboard-page.png)
+
 ## Configure couriers
 
 Enable the couriers you use and enter your own account details:
@@ -15,7 +19,7 @@ Enable the couriers you use and enter your own account details:
 
 Save settings. Leaving a saved password or API key blank keeps its current value.
 
-Domestic COD requires an unpaid order with an amount in RON. Marking a COD order paid does not establish that collection is still due; ambiguous paid/refunded COD orders are blocked. Prepaid orders are sent without COD. For automatic unpaid COD generation, include `pending` in the eligible financial statuses; `paid` alone will not trigger it.
+Domestic COD requires an amount in RON. The payment method determines COD; the configured financial statuses control automatic generation. A COD order marked paid still includes COD when `paid` is an eligible status. Prepaid orders are sent without COD. Include `pending` if generation should also run while payment is pending.
 
 ## Shipping methods and rules
 
@@ -25,6 +29,8 @@ In Shopify `Settings → Shipping and delivery`, configure your shipping rates. 
 - `SameDay Locker shipping method names` identifies locker delivery separately.
 
 In `Courier rules`, choose the default courier list and any county/locality rules. Lists are tried in the displayed order. A locality rule takes priority over its county rule; otherwise the default list applies. Rules use the Romanian delivery address.
+
+![Courier rules](assets/courier-rules.png)
 
 A backup courier is tried only after a supported, definite service or limit refusal. Invalid data or missing configuration stops generation. An uncertain result requires verification. Locker orders stay with their selected locker network.
 
